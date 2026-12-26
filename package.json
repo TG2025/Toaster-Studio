@@ -1,0 +1,7 @@
+{
+  "name": "toaster-studio",
+  "private": true,
+  "license": "MIT",
+  "scripts": { "test": "node test/run.js" },
+  "devDependencies": { "acorn": "8.15.0" }
+}

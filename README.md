@@ -1,0 +1,26 @@
+# Toaster Studio
+
+Describe an app in plain words, try it on a virtual PlayDeck, put it on yours. By [Toasty Gear](https://www.toastygear.com/).
+
+Not released yet: the firmware builds and its engine is tested on a computer, but it hasn't run on a real PlayDeck.
+
+| Folder | What's in it |
+|---|---|
+| [`workflow/`](workflow) | `app-api.md`, the guide Claude writes apps from. `generate.js`, the steps from idea to app. `check.js`, the test every app goes through |
+| [`runtime/`](runtime) | The virtual PlayDeck for a web page (`fonts.js`, `runtime.js`, `player.js`) and the USB installer (`install.js`) |
+| [`examples/`](examples) | Apps to start from |
+| [`firmware/`](firmware) | Runs the apps on a PlayDeck. Needs [PlatformIO](https://platformio.org/): `pio run -d firmware` |
+| [`test/`](test) | Runs every app on the device's engine and on the browser's, and compares the screens |
+
+```
+npm install
+npm test        # needs gcc and g++
+```
+
+How it fits together: [docs/how-it-works.md](docs/how-it-works.md).
+
+The PlayDeck itself, its hardware and its music and Playdeck AI firmwares are in [TG2025/Play_Deck](https://github.com/TG2025/Play_Deck).
+
+## License
+
+[MIT](LICENSE). Duktape has its own [license](firmware/lib/duktape/LICENSE.txt), also MIT. Toaster Studio is an independent product, not made or endorsed by Anthropic.
