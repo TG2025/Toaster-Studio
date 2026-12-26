@@ -8,6 +8,7 @@ Not released yet: the firmware builds and its engine is tested on a computer, bu
 |---|---|
 | [`workflow/`](workflow) | `app-api.md`, the guide Claude writes apps from. `generate.js`, the steps from idea to app. `check.js`, the test every app goes through |
 | [`runtime/`](runtime) | The virtual PlayDeck for a web page (`fonts.js`, `runtime.js`, `player.js`) and the USB installer (`install.js`) |
+| [`web/`](web) | The script and styles of the [Studio page](https://www.toastygear.com/pages/studio). The shop loads them from one pinned commit |
 | [`examples/`](examples) | Apps to start from |
 | [`firmware/`](firmware) | Runs the apps on a PlayDeck. Needs [PlatformIO](https://platformio.org/): `pio run -d firmware` |
 | [`test/`](test) | Runs every app on the device's engine and on the browser's, and compares the screens |

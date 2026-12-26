@@ -1,0 +1,205 @@
+// The Studio Toaster page on toastygear.com: idea to Playdeck app, or to a part to print.
+// The theme template holds the words and the markup; this file, loaded from the same commit as the rest of the
+// repository, makes it work. Claude is asked by the Toaster API (address in data-api), which counts free tries and slices.
+const BASE = new URL('..', import.meta.url), root = document.querySelector('.tst'), $ = (id) => root.querySelector('#st-' + id);
+const API = root.dataset.api.replace(/\/$/, ''), ACORN = 'https://cdn.jsdelivr.net/npm/acorn@8.15.0/dist/acorn.js';
+const EXAMPLES = [
+  ['focus-timer', 'Focus timer', 'Turn the knob to set the minutes and press it to start. The bottom left key starts over.'],
+  ['knob-pong', 'Knob pong', 'Press the knob to play and turn it to move. It remembers your best score.'],
+  ['call-control', 'Zoom buttons', 'Mute, camera and volume on the keys. Press the knob to choose Mac or Windows.'],
+  ['desk-clock', 'Desk clock', 'The time and the date, large. Turn the knob for another color.'],
+  ['counter', 'Day counter', 'Count four things, one on each key. Turn the knob to correct a number, press it to start over.'],
+  ['melty', 'Melty', 'A slice of toast to look after. Press any key to make it happy.']];
+
+const get = (k, d) => { try { return JSON.parse(localStorage.getItem('studio-' + k)) ?? d; } catch { return d; } };
+const put = (k, v) => { try { localStorage.setItem('studio-' + k, JSON.stringify(v)); } catch { /* private window */ } };
+const text = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(u); return r.text(); };
+const script = (u) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = no; document.head.append(s); });
+const say = (el, s, plans) => {
+  el.hidden = !s; el.textContent = s || '';
+  if (!plans) return;
+  const link = (t, h) => { const a = document.createElement('a'); a.href = h; a.textContent = t; el.append(' ', a); };
+  link('See plans', '#plans'); if (!signedIn) link('Sign in', root.dataset.login);
+};
+
+// ---- the Toaster API ----
+let token, visitor, signedIn = false;
+// Signed-in customers get a short-lived token from the store, so the API can find their slices.
+async function headers(extra) {
+  if (token === undefined) {
+    token = '';
+    try { const r = await fetch('/apps/toaster/token', { credentials: 'same-origin', headers: { Accept: 'application/json' } }); if (r.ok) token = (await r.json()).token || ''; } catch { /* not signed in */ }
+  }
+  if (!visitor) {
+    // The same id as the older Toaster page, so free tries are counted once.
+    try { visitor = localStorage.getItem('toaster_vid') || ''; } catch { visitor = ''; }
+    if (!/^[A-Za-z0-9-]{16,64}$/.test(visitor)) { visitor = crypto.randomUUID(); try { localStorage.setItem('toaster_vid', visitor); } catch { /* private window */ } }
+  }
+  return { ...extra, 'X-Toaster-Visitor': visitor, ...(token ? { 'X-Toaster-Token': token } : {}) };
+}
+function quota(d) {
+  if (!d || typeof d.remaining !== 'number') return;
+  signedIn = !!d.signedIn;
+  const parts = signedIn && typeof d.slices === 'number' ? [d.slices + (d.slices === 1 ? ' slice' : ' slices')] : [];
+  parts.push(d.remaining > 0 ? d.remaining + (d.remaining === 1 ? ' free try' : ' free tries') + ' left today' : 'No free tries left today');
+  $('left').textContent = $('part-left').textContent = parts.join(' · ');
+}
+async function api(body) {
+  const r = await fetch(API + '/generate', { method: 'POST', headers: await headers({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({})); quota(d);
+  if (!r.ok) throw Object.assign(new Error(d.error || 'upstream'), { code: d.error });
+  return d;
+}
+const TROUBLE = {
+  limit: ['You’ve used today’s free tries. Pick a plan to keep going, or come back tomorrow.', 1],
+  no_slices: ['You’re out of slices. Top up with a plan to keep going.', 1],
+  busy: ['Studio Toaster is very busy today. Please try again tomorrow.'],
+  build: ['This one didn’t turn out well. Try saying it a little differently.']
+};
+const trouble = (el, e) => { const t = TROUBLE[e.code] || ['Something went wrong. Please try again.']; say(el, t[0], t[1]); };
+let busy = false;
+const lock = (on) => { busy = on; root.querySelectorAll('form.ask button,form.change button').forEach((b) => { b.disabled = on; }); };
+
+// ---- the virtual Playdeck ----
+let deck, sources, now = null, mine = get('apps', []);
+const NICE = { playpause: 'Play or pause', next: 'Next', previous: 'Previous', stop: 'Stop', volumeup: 'Volume up', volumedown: 'Volume down', mute: 'Mute' };
+let gone;
+const events = (e) => {
+  if (e.type === 'error') say($('say'), 'This app stopped: ' + e.message);
+  if (e.type === 'save' && now) { now.saved = e.text; if (now.own) put('apps', mine); }
+  if (e.type === 'keys') {
+    $('pressed').textContent = 'On your computer: ' + (NICE[e.what] || e.what.split('+').map((k) => k[0].toUpperCase() + k.slice(1)).join(' + '));
+    clearTimeout(gone); gone = setTimeout(() => { $('pressed').textContent = ''; }, 2500);
+  }
+};
+function open(app, fresh) {
+  now = app; say($('say')); if (!fresh) $('steps').hidden = true; $('pressed').textContent = '';
+  $('name').textContent = app.name; $('about').textContent = app.about; $('code').textContent = app.code;
+  deck.load(app.code, app.saved || '');
+  root.querySelectorAll('#st-starters button,#st-mine button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === app.id));
+}
+let angle = 0;
+const turn = (d) => { angle += d * 18; $('knob').firstElementChild.style.setProperty('--a', angle + 'deg'); deck?.turn(d); };
+const key = (n, down) => { root.querySelector(`[data-k="${n}"]`).classList.toggle('on', down); deck?.key(n, down); };
+const push = () => { $('knob').classList.add('on'); setTimeout(() => $('knob').classList.remove('on'), 120); deck?.press(); };
+root.querySelectorAll('.key').forEach((b) => {
+  const n = +b.dataset.k; let down = false;
+  const up = () => { if (down) { down = false; key(n, false); } };
+  b.addEventListener('pointerdown', () => { down = true; key(n, true); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((t) => b.addEventListener(t, up));
+  b.addEventListener('click', (e) => { if (e.detail === 0) { key(n, true); setTimeout(() => key(n, false), 100); } });
+});
+{
+  const k = $('knob'); let last = null, moved = 0, rest = 0, wheel = 0;
+  const at = (e) => { const r = k.getBoundingClientRect(); return Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2) * 180 / Math.PI; };
+  k.addEventListener('pointerdown', (e) => { k.setPointerCapture(e.pointerId); last = at(e); moved = rest = 0; });
+  k.addEventListener('pointermove', (e) => { if (last === null) return; let d = at(e) - last; d = ((d + 540) % 360) - 180; last = at(e); moved += Math.abs(d); rest += d; while (Math.abs(rest) >= 18) { const s = Math.sign(rest); rest -= s * 18; turn(s); } });
+  k.addEventListener('pointerup', () => { if (last !== null && moved < 14) push(); last = null; });
+  k.addEventListener('pointercancel', () => { last = null; });
+  k.addEventListener('click', (e) => { if (e.detail === 0) push(); });
+  k.addEventListener('wheel', (e) => { e.preventDefault(); wheel += e.deltaY; if (Math.abs(wheel) > 30) { turn(wheel > 0 ? 1 : -1); wheel = 0; } }, { passive: false });
+  k.addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); turn(d); } });
+}
+$('ccw').onclick = () => turn(-1); $('cw').onclick = () => turn(1); $('push').onclick = push;
+$('restart').onclick = () => { if (now) { now.saved = ''; if (now.own) put('apps', mine); open(now); } };
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText(now.code); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Select it and copy'; } setTimeout(() => { $('copy').textContent = 'Copy the code'; }, 1800); };
+const chip = (a) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = a.name; b.dataset.id = a.id; b.setAttribute('aria-pressed', now === a); b.onclick = () => open(a); return b; };
+const chips = () => { $('mine-box').hidden = !mine.length; $('mine').replaceChildren(...mine.map(chip)); };
+
+// ---- idea to app ----
+const answer = (m) => { if (m.role !== 'assistant') return m; const a = JSON.parse(m.content); return { role: 'assistant', content: `${a.name} | ${a.about}\n\`\`\`js\n${a.code}\n\`\`\`` }; };
+async function askApp(messages, repair) {
+  const d = await api({ kind: 'app', repair, messages: messages.map(answer) }), cut = d.summary.indexOf('|');
+  return d.code ? { name: cut > 0 ? d.summary.slice(0, cut) : 'My app', about: d.summary.slice(cut + 1).trim(), code: d.code } : { name: '', about: d.summary, code: '' };
+}
+const step = (s) => {
+  const i = ['writing', 'checking', 'ready'].indexOf(s === 'fixing' ? 'writing' : s); $('steps').hidden = false;
+  [...$('steps').children].forEach((li, n) => { li.className = n < i || s === 'ready' ? 'done' : n === i ? 'now' : ''; });
+  $('steps').firstElementChild.textContent = s === 'fixing' ? 'Fixing something we found' : 'Writing your app';
+};
+async function toast(messages, old) {
+  if (busy || !deck) return; lock(true); say($('say'));
+  try {
+    const r = await PlaydeckWorkflow.makeApp({ messages, onStep: step, ask: askApp, check: (code) => PlaydeckPlayer.check(sources, code) });
+    if (r.refused) { $('steps').hidden = true; say($('say'), r.about || 'We can’t make that one. Try another idea.'); return; }
+    step('ready');
+    const a = { id: old?.own ? old.id : 'my-' + Date.now(), own: true, name: r.name, about: r.about, code: r.code, messages: r.messages.slice(-2), saved: '' };
+    mine = [a, ...mine.filter((m) => m.id !== a.id)].slice(0, 12); put('apps', mine); chips(); open(a, true);
+    return true;
+  } catch (e) { $('steps').hidden = true; trouble($('say'), e); } finally { lock(false); }
+}
+$('ask').onsubmit = async (e) => { e.preventDefault(); const t = $('idea').value.trim(); if (t && await toast([{ role: 'user', content: 'My idea: ' + t }])) { $('idea').value = ''; put('draft', ''); } };
+$('change').onsubmit = async (e) => {
+  e.preventDefault(); const t = $('tweak').value.trim(); if (!t || !now) return;
+  const before = now.messages || [{ role: 'user', content: 'My idea: ' + now.name + '. ' + now.about }, { role: 'assistant', content: JSON.stringify({ name: now.name, about: now.about, code: now.code }) }];
+  if (await toast([...before, { role: 'user', content: 'Change this: ' + t }], now)) $('tweak').value = '';
+};
+$('idea').value = get('draft', ''); $('idea').oninput = () => put('draft', $('idea').value);
+
+// ---- idea to part: the API answers with OpenSCAD, this browser builds it ----
+const PARTS = [
+  ['Pen holder', 'A six-sided pen holder, 80 mm tall and 75 mm wide.', 'height=80; width=75; wall=2.4; floor_h=4;\ndifference(){ cylinder(h=height,d=width/cos(30),$fn=6); translate([0,0,floor_h]) cylinder(h=height,d=(width-2*wall)/cos(30),$fn=6); }'],
+  ['Cable clip', 'Holds a 6 mm cable on the edge of a desk. One screw.', 'cable=6; wall=3; w=14; $fn=64;\ndifference(){ union(){ cylinder(h=w,d=cable+2*wall); translate([0,-(cable/2+wall),0]) cube([26,wall,w]); } translate([0,0,-1]) cylinder(h=w+2,d=cable); translate([-1.6,0,-1]) cube([3.2,20,w+2]); translate([18,0,w/2]) rotate([90,0,0]) cylinder(h=30,d=4.2,center=true); }']
+];
+let part = null, view = null;
+async function build(code) {
+  const { createOpenSCAD } = await import('https://cdn.jsdelivr.net/npm/openscad-wasm-prebuilt@1.2.0/dist/openscad.js');
+  const log = [], scad = await createOpenSCAD({ noInitialRun: true, print: (l) => log.push(l), printErr: (l) => log.push(l) }), inst = scad.getInstance();
+  inst.FS.writeFile('/in.scad', code);
+  try { inst.callMain(['/in.scad', '--enable=manifold', '-o', '/out.stl']); } catch (e) { log.push(String(e)); }
+  let stl = ''; try { stl = inst.FS.readFile('/out.stl', { encoding: 'utf8' }); } catch { /* nothing built */ }
+  return { stl: stl.length > 100 ? stl : '', log: log.join('\n') };
+}
+async function show(stl) {
+  const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/+esm'), { OrbitControls } = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js/+esm');
+  const n = [...stl.matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g)].flatMap((m) => [+m[1], +m[3], -m[2]]);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(n, 3)); g.computeVertexNormals(); g.computeBoundingBox();
+  const c = g.boundingBox.getCenter(new THREE.Vector3()); g.translate(-c.x, -c.y, -c.z); g.computeBoundingSphere();
+  if (!view) {
+    const r = new THREE.WebGLRenderer({ antialias: true, alpha: true }), s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35, 4 / 3, .1, 5000), light = new THREE.DirectionalLight(0xffffff, 2.2);
+    r.setPixelRatio(Math.min(devicePixelRatio, 2)); $('stage').append(r.domElement); light.position.set(1, 2, 1.5); s.add(new THREE.HemisphereLight(0xffffff, 0x222222, 1.6), light);
+    const o = new OrbitControls(cam, r.domElement); view = { r, s, cam, o };
+    const size = () => { const b = $('stage'); if (!b.clientWidth) return; r.setSize(b.clientWidth, b.clientHeight, false); cam.aspect = b.clientWidth / b.clientHeight; cam.updateProjectionMatrix(); };
+    const seen = new ResizeObserver(size); seen.observe($('stage')); size();
+    r.setAnimationLoop(() => { o.update(); r.render(s, cam); });
+  }
+  if (view.mesh) view.s.remove(view.mesh);
+  view.mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xfe5d03, roughness: .55 })); view.s.add(view.mesh);
+  const d = g.boundingSphere.radius * 2.6; view.cam.position.set(d * .7, d * .65, d * .85); $('stage-note').hidden = true;
+}
+const scad = (r) => ({ role: 'assistant', content: `${r.about}\n\`\`\`openscad\n${r.code}\n\`\`\`` });
+async function makePart(messages, ready) {
+  if (busy) return; lock(true); say($('part-say'), 'Building the part…');
+  try {
+    let r = ready, out;
+    for (let i = 0; i < 2; i++) {
+      if (!ready) { say($('part-say'), i ? 'Fixing something we found…' : 'Writing the part…'); const d = await api({ repair: i > 0, messages }); r = { name: 'Your part', about: d.summary, code: d.code }; say($('part-say'), 'Building the part…'); }
+      await new Promise((d) => setTimeout(d, 30));
+      out = await build(r.code); if (out.stl || ready || i) break;
+      messages = [...messages, scad(r), { role: 'user', content: 'OpenSCAD could not build that model. Errors:\n' + out.log.slice(-1500) + '\nPlease fix the code and return the complete model.' }];
+    }
+    if (!out.stl) throw Object.assign(new Error('build'), { code: 'build' });
+    await show(out.stl); part = { ...r, stl: out.stl, messages: [...messages, scad(r)].slice(-10) }; if (part.messages[0].role !== 'user') part.messages.shift();
+    $('part-result').hidden = false; $('part-name').textContent = r.name; $('part-about').textContent = r.about; say($('part-say')); return true;
+  } catch (e) { trouble($('part-say'), e); } finally { lock(false); }
+}
+$('parts').replaceChildren(...PARTS.map(([name, about, code]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.onclick = () => makePart([{ role: 'user', content: name + '. ' + about }], { name, about, code }); return b; }));
+$('part-ask').onsubmit = (e) => { e.preventDefault(); const t = $('part').value.trim(); if (t) makePart([{ role: 'user', content: t }]); };
+$('part-change').onsubmit = async (e) => { e.preventDefault(); const t = $('part-tweak').value.trim(); if (t && part && await makePart([...part.messages, { role: 'user', content: 'Change this: ' + t }])) $('part-tweak').value = ''; };
+$('stl').onclick = () => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([part.stl], { type: 'model/stl' }));
+  a.download = part.name.toLowerCase().replace(/ +/g, '-') + '.stl'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+};
+
+const tab = (which) => { for (const t of ['app', 'part']) { $('tab-' + t).setAttribute('aria-selected', t === which); $('make-' + t).hidden = t !== which; } };
+$('tab-app').onclick = () => tab('app'); $('tab-part').onclick = () => tab('part'); if (location.hash === '#part') tab('part');
+
+headers({}).then((h) => fetch(API + '/quota', { headers: h })).then((r) => r.json()).then(quota).catch(() => { /* a nicety */ });
+try {
+  const at = (p) => new URL(p, BASE).href;
+  const [acorn, fonts, runtime, check, , , ...codes] = await Promise.all([text(ACORN), ...['runtime/fonts.js', 'runtime/runtime.js', 'workflow/check.js'].map((p) => text(at(p))), script(at('runtime/player.js')), script(at('workflow/generate.js')), ...EXAMPLES.map((e) => text(at(`examples/${e[0]}.js`)))]);
+  sources = [acorn, fonts, runtime, check];
+  deck = new PlaydeckPlayer($('screen'), { sources: [fonts, runtime], onEvent: events });
+  const starters = EXAMPLES.map(([id, name, about], i) => ({ id, name, about, code: codes[i] }));
+  $('starters').replaceChildren(...starters.map(chip)); chips(); open(starters[0]);
+} catch { say($('say'), 'The virtual Playdeck didn’t load. Reload the page to try again.'); }
