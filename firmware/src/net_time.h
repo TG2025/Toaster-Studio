@@ -5,7 +5,7 @@
 #include <Arduino.h>
 
 void timeBegin();
-void timeLoop();
+void timeLoop(bool wanted);  // asks for the time over Wi-Fi, only while an app on the screen shows it
 void timeSet(time_t utc, int offsetMinutes);
 void timeSaveWifi(const String& ssid, const String& password);
 bool timeLocal(struct tm& out);  // false: not known yet

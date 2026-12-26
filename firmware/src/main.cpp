@@ -87,6 +87,8 @@ static void stopped() {
   redraw = true;
 }
 
+static bool wantsClock = false;
+
 static bool startApp(const String& id) {
   flushMemory(true);
   engine.stop();
@@ -97,6 +99,7 @@ static bool startApp(const String& id) {
   mode = APP;
   crashMark = STARTING;
   String code = appsCode(id), saved = appsMemory(id);
+  wantsClock = code.indexOf("clock") >= 0;
   if (!engine.load(code.c_str(), code.length(), saved.c_str(), a.keys)) stopped();
   else Serial.printf("@started %s\n", id.c_str());
   crashMark = 0;
@@ -126,7 +129,7 @@ static void drawMenu() {
     text("Press the knob to try again", 160, 170, &fonts::DejaVu18, WHITE);
     text("Hold it for your other apps", 160, 200, &fonts::DejaVu18, GRAY);
   } else if (list.empty()) {
-    text("Toaster Studio", 160, 60, &fonts::DejaVu24, WHITE);
+    text("Studio Toaster", 160, 60, &fonts::DejaVu24, WHITE);
     text("Make your first app at", 160, 108, &fonts::DejaVu18, GRAY);
     text("toastygear.com", 160, 134, &fonts::DejaVu18, ORANGE);
   } else {
@@ -288,13 +291,16 @@ void setup() {
   tft.init();
   tft.setRotation(1);
   tft.setBrightness(BRIGHTNESS);
+  canvas.setColorDepth(8);  // setBuffer alone leaves the sprite writing two bytes a pixel, past the end of the buffer
   canvas.setBuffer(screen, STUDIO_W, STUDIO_H, 8);
   inputBegin();
   bool files = appsBegin();
+  // After any crash the menu comes up instead of the same app again, so a Playdeck never keeps restarting.
+  esp_reset_reason_t why = esp_reset_reason();
+  bool crashed = why == ESP_RST_PANIC || why == ESP_RST_INT_WDT || why == ESP_RST_TASK_WDT || why == ESP_RST_WDT || (why != ESP_RST_POWERON && crashMark == STARTING);
   timeBegin();
-  bool crashed = esp_reset_reason() != ESP_RST_POWERON && crashMark == STARTING;
   crashMark = 0;
-  Serial.printf("[studio] Toaster Studio %s, files %s, free heap %u\n", FW_VERSION, files ? "ok" : "failed", (unsigned)ESP.getFreeHeap());
+  Serial.printf("[studio] Studio Toaster %s, files %s, free heap %u, reset %d\n", FW_VERSION, files ? "ok" : "failed", (unsigned)ESP.getFreeHeap(), (int)why);
   if (crashed || !startApp(appsLast())) openMenu();
 }
 
@@ -302,7 +308,7 @@ void loop() {
   static uint32_t last = 0;
   usbFlashLoop();
   serialPoll();
-  timeLoop();
+  timeLoop(mode == APP && wantsClock);
   inputPoll();
   InputEvent e;
   while (inputNext(e)) {

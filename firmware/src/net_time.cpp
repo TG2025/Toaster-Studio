@@ -33,8 +33,8 @@ static void done(uint32_t next) {
   wait = next;
 }
 
-void timeLoop() {
-  if (!ssid.length()) return;
+void timeLoop(bool wanted) {
+  if (!ssid.length() || (!wanted && !asking)) return;
   uint32_t t = millis() - since;
   if (!asking) {
     if (t < wait) return;

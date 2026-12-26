@@ -130,7 +130,7 @@ $('choose').onclick = async () => {
   try {
     await usbReady;
     usb = await PlaydeckUsb.connect();
-    if (!usb.version) { await usb.close(); usb = null; return upStep('first'); }
+    if (usb.version !== root.dataset.firmwareVersion) { await usb.close(); usb = null; return upStep('first'); }
     upStep('busy'); $('bar').value = 0;
     await usb.install({ name: app.name, code: app.code, usesKeys: usesKeys(app.code) }, (part) => { $('bar').value = part; });
     upStep('done');
@@ -162,7 +162,7 @@ $('first-get').onclick = async (e) => {
 };
 $('flash').onclick = () => flasher.click();   // from the click itself, or the browser won't show its list of devices
 $('retry').onclick = () => upStep('start');
-$('reflash').onclick = () => upStep('first');
+$('reflash').onclick = $('fix').onclick = () => upStep('first');
 
 // ---- idea to app ----
 const answer = (m) => { if (m.role !== 'assistant') return m; const a = JSON.parse(m.content); return { role: 'assistant', content: `${a.name} | ${a.about}\n\`\`\`js\n${a.code}\n\`\`\`` }; };
