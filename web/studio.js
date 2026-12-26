@@ -106,6 +106,64 @@ $('copy').onclick = async () => { try { await navigator.clipboard.writeText(now.
 const chip = (a) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = a.name; b.dataset.id = a.id; b.setAttribute('aria-pressed', now === a); b.onclick = () => open(a); return b; };
 const chips = () => { $('mine-box').hidden = !mine.length; $('mine').replaceChildren(...mine.map(chip)); };
 
+// ---- upload over USB: the Studio firmware once, then apps in a second ----
+// Closed until the firmware has run on real Playdecks: data-upload="open" opens it for everyone, ?upload=test for one visit.
+const UP = root.dataset.upload === 'open' || new URLSearchParams(location.search).get('upload') === 'test', box = $('up');
+const usesKeys = (code) => /\bkeys\s*\.\s*(send|media)\b/.test(code);
+const upStep = (which, note, bad) => {
+  root.querySelectorAll('#st-up [data-up]').forEach((el) => { el.hidden = !el.dataset.up.split(' ').includes(which); });
+  const n = $('up-note'); n.hidden = !note; n.textContent = note || ''; n.classList.toggle('bad', !!bad);
+};
+let usbReady;
+$('upload').onclick = () => {
+  if (!now) return;
+  $('up-app').textContent = now.name; $('allow').hidden = !usesKeys(now.code); $('allow-ok').checked = false;
+  upStep(!UP ? 'soon' : 'serial' in navigator ? 'start' : 'other'); box.showModal();
+  if (UP) usbReady ??= script(new URL('runtime/install.js', BASE).href);
+};
+root.querySelectorAll('#st-up [data-close]').forEach((b) => { b.onclick = () => box.close(); });
+box.onclick = (e) => { if (e.target === box) box.close(); };
+$('choose').onclick = async () => {
+  const app = now, allowed = $('allow-ok').checked;
+  if (usesKeys(app.code) && !allowed) return upStep('start', 'This app presses keys on your computer. Tick the box to allow that.', true);
+  let usb;
+  try {
+    await usbReady;
+    usb = await PlaydeckUsb.connect();
+    if (!usb.version) { await usb.close(); usb = null; return upStep('first'); }
+    upStep('busy'); $('bar').value = 0;
+    await usb.install({ name: app.name, code: app.code, usesKeys: usesKeys(app.code) }, (part) => { $('bar').value = part; });
+    upStep('done');
+  } catch (e) {
+    if (e.name === 'NotFoundError') return upStep('start');
+    upStep('start', e.name === 'InvalidStateError' || e.name === 'NetworkError' ? 'Another tab or program is using your Playdeck. Close it and try again.' : e.message || 'Something went wrong. Unplug your Playdeck, plug it back in and try again.', true);
+  } finally { await usb?.close(); }
+};
+// The same installer as the Firmware Library (ESP Web Tools). The area with saved settings (0x9000 to 0xE000) is never written.
+let flasher;
+async function studioFirmware() {
+  await import('https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module');
+  const r = await fetch(root.dataset.firmware); if (!r.ok) throw new Error('download');
+  const b = new Uint8Array(await r.arrayBuffer());
+  if (b.length < 0x10000 || b[0] !== 0xe9 || b[0x8000] !== 0xaa || b[0x8001] !== 0x50) throw new Error('not a firmware file');
+  let end = b.length; while (end > 0xe000 && b[end - 1] === 0xff) end--; end = Math.min(Math.ceil(end / 16) * 16, b.length);
+  const url = (d, type) => URL.createObjectURL(new Blob([d], { type }));
+  const el = document.createElement('esp-web-install-button'), go = document.createElement('button'); go.slot = 'activate'; go.type = 'button'; el.append(go);
+  el.setAttribute('manifest', url(JSON.stringify({ name: 'Studio Toaster', version: root.dataset.firmwareVersion, new_install_prompt_erase: true, new_install_improv_wait_time: 0, builds: [{ chipFamily: 'ESP32-S3', parts: [{ path: url(b.slice(0, 0x9000), 'application/octet-stream'), offset: 0 }, { path: url(b.slice(0xe000, end), 'application/octet-stream'), offset: 0xe000 }] }] }), 'application/json'));
+  el.hidden = true; document.body.append(el); await el.updateComplete;
+  // The installer opens its own window under ours, so ours steps aside until it closes.
+  new MutationObserver((records) => records.forEach((x) => x.addedNodes.forEach((n) => { if (n.localName === 'ewt-install-dialog') { box.close(); n.addEventListener('closed', () => { upStep('again'); box.showModal(); }, { once: true }); } }))).observe(document.body, { childList: true });
+  return go;
+}
+$('first-get').onclick = async (e) => {
+  const b = e.currentTarget; b.disabled = true; upStep('first', 'Getting Studio ready…');
+  try { flasher ??= await studioFirmware(); upStep('flash'); } catch { flasher = undefined; upStep('first', 'Studio didn’t download. Check your connection and try again.', true); }
+  b.disabled = false;
+};
+$('flash').onclick = () => flasher.click();   // from the click itself, or the browser won't show its list of devices
+$('retry').onclick = () => upStep('start');
+$('reflash').onclick = () => upStep('first');
+
 // ---- idea to app ----
 const answer = (m) => { if (m.role !== 'assistant') return m; const a = JSON.parse(m.content); return { role: 'assistant', content: `${a.name} | ${a.about}\n\`\`\`js\n${a.code}\n\`\`\`` }; };
 async function askApp(messages, repair) {
@@ -169,11 +227,11 @@ async function show(stl) {
 }
 const scad = (r) => ({ role: 'assistant', content: `${r.about}\n\`\`\`openscad\n${r.code}\n\`\`\`` });
 async function makePart(messages, ready) {
-  if (busy) return; lock(true); say($('part-say'), 'Building the part…');
+  if (busy) return; lock(true); say($('part-say'), 'Building your add-on…');
   try {
     let r = ready, out;
     for (let i = 0; i < 2; i++) {
-      if (!ready) { say($('part-say'), i ? 'Fixing something we found…' : 'Writing the part…'); const d = await api({ repair: i > 0, messages }); r = { name: 'Your part', about: d.summary, code: d.code }; say($('part-say'), 'Building the part…'); }
+      if (!ready) { say($('part-say'), i ? 'Fixing something we found…' : 'Writing your add-on…'); const d = await api({ repair: i > 0, messages }); r = { name: 'Your add-on', about: d.summary, code: d.code }; say($('part-say'), 'Building your add-on…'); }
       await new Promise((d) => setTimeout(d, 30));
       out = await build(r.code); if (out.stl || ready || i) break;
       messages = [...messages, scad(r), { role: 'user', content: 'OpenSCAD could not build that model. Errors:\n' + out.log.slice(-1500) + '\nPlease fix the code and return the complete model.' }];

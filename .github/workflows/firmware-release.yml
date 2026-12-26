@@ -1,10 +1,11 @@
 name: Firmware release
 
-# Runs when a tag like firmware-v0.1.0 is pushed. Builds the firmware with that version in it and commits the file to the
+# Runs when firmware/VERSION changes on main. Builds the firmware with that version in it and commits the file to the
 # "builds" branch, so the shop can load it from one pinned commit.
 on:
   push:
-    tags: ["firmware-v*"]
+    branches: [main]
+    paths: [firmware/VERSION]
 
 permissions:
   contents: write
@@ -23,10 +24,8 @@ jobs:
           key: platformio-${{ hashFiles('firmware/platformio.ini') }}
       - run: pip install platformio
       - name: Build
-        env:
-          TAG: ${{ github.ref_name }}
         run: |
-          version="${TAG#firmware-v}"
+          version="$(cat firmware/VERSION)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "Version '$version' is not of the form 1.2.3"; exit 1; }
           export PLATFORMIO_BUILD_FLAGS="-DFW_VERSION=\\\"$version\\\""
           pio run -d firmware
@@ -35,8 +34,6 @@ jobs:
           cp firmware/.pio/build/studio/partitions.bin "$RUNNER_TEMP/out/partitions.bin"
           echo "$version" > "$RUNNER_TEMP/out/version.txt"
       - name: Commit the build
-        env:
-          TAG: ${{ github.ref_name }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -46,5 +43,5 @@ jobs:
           cp "$RUNNER_TEMP"/out/* .
           (sha256sum toaster-studio.bin > SHA256SUMS.txt)
           git add -A
-          git commit -m "Build of $TAG"
+          git commit -m "Firmware $(cat version.txt)"
           git push origin builds

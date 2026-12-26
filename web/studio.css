@@ -26,7 +26,7 @@
 .tst .tabs{width:max-content;max-width:100%;margin:30px auto 40px;display:flex;padding:4px;border-radius:99px;background:rgb(255 255 255/.12)}
 .tst .tabs button{min-height:44px;padding:0 24px;border:0;border-radius:99px;background:none;color:#fff;font-weight:500}
 .tst .tabs [aria-selected=true]{background:#fff;color:#000}
-.tst .bench{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:36px 48px;align-items:start}
+.tst .bench{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:36px 48px;align-items:start}
 .tst .ask{border-radius:24px;background:#1d1d1f;padding:18px;box-shadow:inset 0 0 0 1px rgb(255 255 255/.16)}
 .tst .ask:focus-within{box-shadow:inset 0 0 0 1px rgb(255 255 255/.5)}
 .tst .ask label{font-weight:500}
@@ -50,15 +50,23 @@
 .tst .bench>.show{display:contents}
 .tst .deck,.tst .stage{order:-1;width:100%}
 }
-.tst .deck{position:relative;container-type:inline-size;max-width:720px;margin-inline:auto}
-.tst .case{position:relative;aspect-ratio:1326/560;border-radius:5.4cqw;background:linear-gradient(170deg,#3a3a3e,#1b1b1d 22%,#121214);box-shadow:inset 0 0 0 1px rgb(255 255 255/.14),inset 0 .5cqw .6cqw rgb(255 255 255/.12),0 3cqw 6cqw rgb(255 255 255/.05)}
-.tst .case canvas{position:absolute;left:5%;top:11.8%;width:42.8%;aspect-ratio:4/3;background:#000;border-radius:.6cqw;box-shadow:0 0 0 .7cqw #050506,0 0 0 .85cqw rgb(255 255 255/.12);image-rendering:pixelated}
-.tst .key{position:absolute;width:12.6%;aspect-ratio:1;padding:0;border:0;border-radius:2cqw;background:linear-gradient(160deg,#ff8420,#fb6a05 55%,#e85c00);box-shadow:inset 0 .35cqw .3cqw rgb(255 255 255/.4),inset 0 -.5cqw .5cqw rgb(120 40 0/.45),0 .9cqw 1.1cqw #000;transition:transform .06s,filter .06s;touch-action:manipulation}
-.tst .key.on{transform:translateY(.5cqw) scale(.97);filter:brightness(.86)}
-.tst .knob{position:absolute;left:81.5%;top:31%;width:15.4%;aspect-ratio:1;padding:0;border:0;border-radius:50%;background:repeating-conic-gradient(#0a0a0b 0 5deg,#2b2b2f 5deg 10deg);box-shadow:0 1.1cqw 1.8cqw #000;touch-action:none;cursor:grab}
-.tst .knob i{position:absolute;inset:9%;border-radius:50%;background:radial-gradient(circle at 38% 30%,#4a4a50,#1c1c1f 68%);transform:rotate(var(--a,0deg))}
-.tst .knob i::after{content:"";position:absolute;left:47%;top:7%;width:6%;height:20%;border-radius:9px;background:#d2d2d7}
-.tst .knob.on i{inset:11%}
+.tst .deck{position:relative;max-width:860px;margin-inline:auto}
+/* The Playdeck is the homepage hero photo (PTIK.png, 1536 x 1024), cropped. Positions are percentages of the whole photo, as in the theme's playdeck-demo snippet. */
+.tst .case{position:relative;aspect-ratio:1.8;overflow:hidden;container-type:inline-size;-webkit-mask:linear-gradient(transparent,#000 14%);mask:linear-gradient(transparent,#000 14%)}
+.tst .photo{position:absolute;width:126.6%;left:-13.2%;top:-22%;aspect-ratio:1536/1024}
+.tst .photo img{display:block;width:100%;height:100%;max-width:none;object-fit:cover;user-select:none;-webkit-user-drag:none}
+.tst .glass{position:absolute;left:18.2%;top:36.3%;width:29.1%;height:33.7%;background:#000;border-radius:.4cqw}
+.tst .glass canvas{position:absolute;left:50%;top:50%;width:97%;aspect-ratio:4/3;transform:translate(-50%,-50%)}
+.tst .key{position:absolute;width:9.9%;height:14.4%;padding:0;border:0;border-radius:1cqw;background:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.tst .key::before{content:"";position:absolute;inset:16%;border-radius:20%;background:rgb(253 90 18);box-shadow:0 0 .6cqw .5cqw rgb(253 90 18)}
+.tst .key::after{content:"";position:absolute;inset:-1% -1%;border-radius:1cqw;transition:background-color .08s,box-shadow .12s}
+.tst .key:hover::after{background:rgb(255 255 255/.1)}
+.tst .key.on::after{background:rgb(0 0 0/.28);box-shadow:inset 0 .5cqw 1cqw rgb(0 0 0/.45)}
+.tst .knob{position:absolute;left:80.6%;top:51.1%;width:10.5%;aspect-ratio:1;padding:0;border:0;border-radius:50%;background:none;transform:translate(-50%,-50%);touch-action:none;cursor:grab;-webkit-tap-highlight-color:transparent}
+.tst .knob i{position:absolute;inset:18%;border-radius:50%;transform:rotate(var(--a,0deg));background:repeating-conic-gradient(rgb(255 255 255/.16) 0 3deg,rgb(0 0 0/.3) 3deg 8deg);-webkit-mask:radial-gradient(circle closest-side,transparent 0 80%,#000 84% 97%,transparent 99%);mask:radial-gradient(circle closest-side,transparent 0 80%,#000 84% 97%,transparent 99%)}
+.tst .knob::after{content:"";position:absolute;inset:14%;border-radius:50%}
+.tst .knob.on::after{background:rgb(255 255 255/.16)}
+.tst .key:focus-visible,.tst .knob:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .tst .knobs{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:18px}
 .tst .knobs button{min-height:44px;padding:0 16px;border:0;border-radius:99px;background:rgb(255 255 255/.12);color:#fff;font-size:14px}
 .tst .knobs button:hover{background:rgb(255 255 255/.2)}
@@ -110,3 +118,18 @@
 .tst .soon{margin-top:18px;padding:16px 18px;border-radius:18px;background:rgb(255 255 255/.08);color:rgb(255 255 255/.8);font-size:15px}
 .tst .soon a,.tst .say a{color:var(--warm);text-decoration:underline;text-underline-offset:3px}
 .tst .stage{overflow:hidden}
+.tst .knobs{margin-top:6px}
+.tst dialog{width:min(520px,calc(100vw - 32px));max-height:calc(100dvh - 32px);margin:auto;border:0;border-radius:28px;padding:30px;background:#fff;color:var(--ink)}
+.tst dialog::backdrop{background:rgb(0 0 0/.7)}
+.tst dialog h2{margin:0;font-size:30px;letter-spacing:-.03em;line-height:1.1}
+.tst dialog p{margin-top:12px;color:var(--soft)}
+.tst dialog ol{display:grid;gap:12px;margin:20px 0;counter-reset:n}
+.tst dialog li{display:flex;gap:12px}
+.tst dialog li::before{counter-increment:n;content:counter(n);flex:none;width:28px;height:28px;border-radius:50%;background:var(--field);display:grid;place-items:center;font-size:14px;font-weight:600}
+.tst dialog .acts{margin-top:20px}
+.tst dialog .btn.line{color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.tst dialog .btn.line:hover{background:var(--field)}
+.tst dialog .allow{display:flex;gap:12px;margin-top:18px;padding:16px;border-radius:16px;background:#fdf6f3}
+.tst dialog .allow input{width:20px;height:20px;margin-top:3px;accent-color:var(--go);flex:none}
+.tst dialog progress{display:block;width:100%;height:8px;margin-top:20px;accent-color:var(--go)}
+.tst dialog .bad{color:#b3261e}
