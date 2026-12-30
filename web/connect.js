@@ -120,7 +120,7 @@ export function connect({ live, spot, reload, repair }) {
     // Tries the requests of a new app that need no account yet. Returns what is wrong, for Claude to repair, or ''.
     async probe(requests) {
       if (!live) return '';
-      const wrong = await Promise.all(requests.slice(0, 4).map(async (r) => { const q = JSON.parse(r); if (q.m !== 'GET') return ''; try { const d = await post('/get', { ...q, zone }); return d.error && !['busy', 'offline', 'key'].includes(d.error) ? `net.get ${q.u} gives the error "${d.error}": ${d.detail || ''}` : ''; } catch { return ''; } }));
+      const wrong = await Promise.all(requests.slice(0, 4).map(async (r) => { const q = JSON.parse(r); if (q.m !== 'GET') return ''; try { const d = await post('/get', { ...q, zone }); return d.error && d.detail && d.error !== 'offline' ? `net.get ${q.u} gives the error "${d.error}": ${d.detail}${['busy', 'key'].includes(d.error) ? ' This website refuses our shared server. Use another source.' : ''}` : ''; } catch { return ''; } }));
       return wrong.filter(Boolean).join('\n').slice(0, 2500);
     },
     async pass() { const p = load('pass', null); if (p?.zone === zone && p.live === live) return p.deck; const d = await post('/deck', { zone }); keep('pass', { deck: d.deck, zone, live }); return d.deck; },

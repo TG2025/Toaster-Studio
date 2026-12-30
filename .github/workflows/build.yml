@@ -53,3 +53,31 @@ jobs:
       - run: npm install
       - name: Run every app on both engines
         run: npm test
+
+  # Puts the test firmware of this branch on "builds-live", so a hidden test page can load it.
+  test-build:
+    name: Test build
+    if: github.ref == 'refs/heads/live-data' && github.event_name == 'push'
+    needs: firmware
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: toaster-studio-${{ github.sha }}
+          path: ${{ runner.temp }}/out
+      - run: |
+          version="$(cat firmware/VERSION)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch origin builds-live; then git checkout -B builds-live FETCH_HEAD; else git checkout --orphan builds-live; fi
+          git rm -rfq --cached . || true
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp "$RUNNER_TEMP/out/firmware.factory.bin" toaster-studio.bin
+          echo "$version" > version.txt
+          sha256sum toaster-studio.bin > SHA256SUMS.txt
+          git add -A
+          git diff --cached --quiet || git commit -m "Firmware $version, test build of ${GITHUB_SHA:0:7}"
+          git push origin builds-live

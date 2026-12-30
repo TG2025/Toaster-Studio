@@ -134,10 +134,12 @@ Never write a key, password or token in the code, and never ask for a password. 
 - **Exchange rates**, no key: `https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD` gives `rates.USD`.
 - **Calendar**, a `link` step and `as: 'calendar'`. For Google: Settings, the person's calendar, "Secret address in iCal format".
 - **News**: the RSS address of a site with `as: 'feed'`.
-- **GitHub**, no key for public projects: `https://api.github.com/repos/OWNER/NAME` gives `stargazers_count`, `open_issues_count`.
+- **Crypto**, no key: `https://api.exchange.coinbase.com/products/BTC-EUR/stats`, one request for each coin (BTC, ETH, SOL and more, in EUR, USD or GBP): `last` price, `open` 24 hours ago, `high`, `low`, all as text, so pick them with `|number`. The change in percent is `(last / open - 1) * 100`.
+- **Football**, no key: `https://api.openligadb.de/getmatchdata/bl1` (German leagues bl1, bl2), `list: ''`: `team1.shortName`, `team2.shortName`, `matchDateTimeUTC`, `matchIsFinished`, and the final score `matchResults.1.pointsTeam1`, `matchResults.1.pointsTeam2`.
+- **GitHub**, key (a token, needs no permissions) from `https://github.com/settings/tokens`, host `api.github.com`, header `Authorization: Bearer {key}`: `https://api.github.com/repos/OWNER/NAME` gives `stargazers_count`, `open_issues_count`.
 - **Tasks in Todoist**, key from Settings, Integrations, Developer, host `api.todoist.com`: `https://api.todoist.com/api/v1/tasks` with `Authorization: Bearer {key}`, list `results`: `id`, `content`, `due.date`, `priority`. Tick off: POST `https://api.todoist.com/api/v1/tasks/ID/close`.
 
-Other public APIs are fine when you are sure of the address and the fields. Devices in the person's home can't be reached, only websites. An `account` step is only possible for services in the list "Sign in" below; if there is no such list, use a `key` or `link` instead.
+Other public APIs are fine when you are sure of the address and the fields. All requests come from one shared server, so these refuse it without a key: CoinGecko, CoinPaprika, GitHub, Reddit. Devices in the person's home can't be reached, only websites. An `account` step is only possible for services in the list "Sign in" below; if there is no such list, use a `key` or `link` instead.
 
 ## Make it beautiful
 
