@@ -120,6 +120,6 @@ app({
       if (p > 0.1) screen.box(304 - 48 - w / 2, 66 - 17 * p, w, 34 * p, screen.mix(BACK, d.c, 0.26), 17 * p);
       if (p > 0.7) screen.text(signed(d.p), 256, 66, 18, d.c, 'middle');
     }
-    screen.text(d.s.days[0], 16, 220, 14, SOFT); screen.text('Today', 304, 220, 14, SOFT, 'right');
+    screen.text(d.s.days[0], 16, 220, 14, SOFT); screen.text(d.s.days[d.s.days.length - 1], 304, 220, 14, SOFT, 'right');
   }
 });
