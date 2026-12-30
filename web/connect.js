@@ -86,7 +86,8 @@ export function connect({ live, spot, reload, repair }) {
         e.preventDefault(); const v = input.value.trim().replace(/^webcal:/i, 'https:'), at = app; if (!v || go.disabled) return;
         row.querySelector('.bad')?.remove(); go.disabled = true; check.hidden = !link;
         try {
-          const d = await post('/seal', { type: s.type, value: v, host: s.host }), t = link ? await tryLink(s, d.sealed) : { ok: null };
+          // The settings page itself, or the page of a public calendar: Google sends that on to a sign-in, so don't even ask.
+          const page = google(s) && hostOf(v) === 'calendar.google.com' && !/\/ical\//.test(v), d = page ? null : await post('/seal', { type: s.type, value: v, host: s.host }), t = page ? { ok: false, error: 'key', why: 'page' } : link ? await tryLink(s, d.sealed) : { ok: null };
           if (at !== app) return;
           if (t.ok === false) { failed(row, t.error === 'key' ? wrong(s, t) : t.error === 'busy' ? 'That website is busy. Try again in a minute.' : 'We couldn’t reach that link. Try again in a minute.'); input.select(); }
           else { input.value = ''; tried[s.id] = t; return set(s, { $: d.sealed }); }
