@@ -70,6 +70,8 @@ let busy = false;
 // chat: the one on screen, or an example, or null for a new one. now: the app on the display. They differ while the demo plays.
 let deck, sources, now = null, chat = null, kind = 'app', working = null, flash = null;
 const chats = store();
+// 3D add-ons are hidden unless the page has data-print="on". Add-ons made before stay in their chats, to look at and download.
+const PRINT = root.dataset.print === 'on';
 const NICE = { playpause: 'Play or pause', next: 'Next', previous: 'Previous', stop: 'Stop', volumeup: 'Volume up', volumedown: 'Volume down', mute: 'Mute' };
 let gone;
 const wires = connect({ live: root.dataset.live, reload: (a) => { if (a.own) chats.keep(); if (a === now && deck) load(a); }, repair: (t) => mend(t) });
@@ -91,7 +93,7 @@ function open(a) {
   if (kind === 'part') { if (a.code) showPart(a); } else if (a.code) load(a);
   draw(true);
 }
-function fresh(which = kind) { flash = null; chat = null; kind = which; draw(true); $('idea').focus({ preventScroll: true }); }
+function fresh(which = PRINT ? kind : 'app') { flash = null; chat = null; kind = which; draw(true); $('idea').focus({ preventScroll: true }); }
 function load(app) {
   now = app; flash = null; $('pressed').textContent = ''; $('name').textContent = app.name; $('code').textContent = app.code;
   const filled = wires.before(app); deck.load(app.code, app.saved || '', true, filled, wires.live());
@@ -371,18 +373,19 @@ const welcome = el('div', { className: 'us hello' }, kinds, el('p'), el('p', { c
 function draw(move) {
   const part = kind === 'part', c = chat, last = c?.talk?.at(-1), extra = [];
   if (!c) {
-    kinds.replaceChildren(...[['app', 'Playdeck app'], ['part', '3D add-on']].map(([k, t]) => { const b = button(t, () => fresh(k), ''); b.setAttribute('aria-pressed', kind === k); return b; }));
+    kinds.hidden = !PRINT; if (PRINT) kinds.replaceChildren(...[['app', 'Playdeck app'], ['part', '3D add-on']].map(([k, t]) => { const b = button(t, () => fresh(k), ''); b.setAttribute('aria-pressed', kind === k); return b; }));
     welcome.children[1].textContent = part ? 'What should I design? Say what it holds or does, and its size if you know it. You print it yourself.' : 'What should your Playdeck do? One sentence is enough. I make the app, you try it on the right, and then you ask for changes or ask me why something doesn’t work.';
     starts.replaceChildren(...(part ? PARTS : starters).map((x) => button(x.name, () => open(x), ''))); extra.push(welcome);
   } else {
     if (working === c) extra.push(progress);
-    else if (c.own && last?.who === 'you') extra.push(talk.row(c, { who: 'note', text: 'This stopped halfway, maybe because the page was closed.', again: true }));
+    else if (c.own && last?.who === 'you') extra.push(talk.row(c, { who: 'note', text: 'This stopped halfway, maybe because the page was closed.', again: !part || PRINT }));
     if (flash) extra.push(talk.row(c, flash));
     if (c.code && !part && c === now && working !== c) extra.push(wires.box);
   }
   talk.chat(c && !c.talk ? { ...c, talk: [{ who: 'app', name: c.name, text: c.about, code: c.code }] } : c, extra, move); talk.list(chats.all, chat, working);
   $('title').textContent = c ? c.name : 'New chat'; $('chats').classList.remove('open'); $('all').setAttribute('aria-expanded', false); $('all').textContent = `Chats${chats.all.length ? ' (' + chats.all.length + ')' : ''}`;
   $('show-app').hidden = part; $('show-part').hidden = !part; $('result').hidden = !now || (!!c && c !== now); $('part-result').hidden = !part || !c || part3d !== c;
+  $('ask').hidden = part && !PRINT;
   $('idea-label').textContent = c ? 'Your message' : part ? 'What should we make?' : 'What should your Playdeck do?';
   $('idea').placeholder = part ? (c ? 'Make it 10 mm taller' : 'A stand for my headphones, 20 cm tall') : c ? 'Ask for a change, or ask why' : 'A tea timer with four kinds of tea, one on each key';
   $('go').textContent = c ? 'Send' : 'Toast it'; $('go').disabled = busy; grow();
@@ -396,12 +399,12 @@ function own() {
   return (chat = c);
 }
 async function send(words) {
-  words = words.trim(); if (!words || busy || (kind === 'app' && !deck)) return false;
+  words = words.trim(); if (!words || busy || (kind === 'part' && !PRINT) || (kind === 'app' && !deck)) return false;
   halt(); const c = own(); c.name ||= title(words); chats.say(c, { who: 'you', text: words });
   return work(c, { words });
 }
 // The same words once more, after a problem.
-function again() { const you = chat?.talk.findLast((t) => t.who === 'you'); if (!you || busy) return; chat.talk = chat.talk.filter((t) => t !== you && !(t.who === 'note' && t.again)); chats.say(chat, { who: 'you', text: you.text }); return work(chat, { words: you.text }); }
+function again() { const you = chat?.talk.findLast((t) => t.who === 'you'); if (!you || busy || (chat.kind === 'part' && !PRINT)) return; chat.talk = chat.talk.filter((t) => t !== you && !(t.who === 'note' && t.again)); chats.say(chat, { who: 'you', text: you.text }); return work(chat, { words: you.text }); }
 const fix = (note, words) => { if (busy) return; const c = own(); chats.say(c, { who: 'note', text: note }); return work(c, { words, repair: true }); };
 const mend = (t) => fix('The live data didn’t fit the app, so it gets repaired.', `The app works, but its live data does not. ${t.request} gives the error "${t.error}": ${t.detail}\nFix that and return the complete app.`);
 async function work(c, o) {
@@ -486,7 +489,7 @@ $('stl').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([stl], { type: 'model/stl' }));
   a.download = part3d.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.stl'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 };
-if (location.hash === '#part') kind = 'part';
+if (PRINT && location.hash === '#part') kind = 'part';
 draw(true); grow();
 
 headers({}).then((h) => fetch(API + '/quota', { headers: h })).then((r) => r.json()).then(quota).catch(() => { /* a nicety */ });
