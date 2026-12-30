@@ -1,1 +1,1 @@
-d9ec82f1d2c4ed6eafbfa0c215d3689438d19f0bcf9346e10d8fabd974a9a8bf  toaster-studio.bin
+ceee129e79c8090b2fd2ab08d7da59992fa391250189d295bfdbaf8a81310018  toaster-studio.bin
