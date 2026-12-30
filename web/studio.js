@@ -383,8 +383,8 @@ function draw(move) {
   $('title').textContent = c ? c.name : 'New chat'; $('chats').classList.remove('open'); $('all').setAttribute('aria-expanded', false); $('all').textContent = `Chats${chats.all.length ? ' (' + chats.all.length + ')' : ''}`;
   $('show-app').hidden = part; $('show-part').hidden = !part; $('result').hidden = !now || (!!c && c !== now); $('part-result').hidden = !part || !c || part3d !== c;
   $('idea-label').textContent = c ? 'Your message' : part ? 'What should we make?' : 'What should your Playdeck do?';
-  $('idea').placeholder = part ? (c ? 'Make it 10 mm taller' : 'A stand for my headphones, 20 cm tall') : c ? 'Ask for a change, or ask why something doesn’t work' : 'A tea timer with four kinds of tea, one on each key';
-  $('go').textContent = c ? 'Send' : 'Toast it'; $('go').disabled = busy;
+  $('idea').placeholder = part ? (c ? 'Make it 10 mm taller' : 'A stand for my headphones, 20 cm tall') : c ? 'Ask for a change, or ask why' : 'A tea timer with four kinds of tea, one on each key';
+  $('go').textContent = c ? 'Send' : 'Toast it'; $('go').disabled = busy; grow();
 }
 // ---- one message: Claude writes, checks and polishes a version, or answers ----
 const QUESTION = /\?\s*$|^\s*(why|how|what|where|when|who|can you explain|does|is|are|waarom|hoe|wat|waar|wanneer|werkt|kan|pourquoi|comment|quoi|où|est-ce|warum|wie|wo|por qué|cómo|qué)\b|\bd(?=\w*n)\w{2,5}['’]?t\s+(work|connect|load|update|sync|respond)|\bnot\s+(work|connect|show|load|updat|sync)ing|werkt niet|doet het niet|marche pas|fonctionne pas|(funktioniert|geht) nicht|no funciona/i;
@@ -427,7 +427,7 @@ async function makeApp(c, o) {
 function keepVersion(c, r, shot) { Object.assign(c, { name: r.name, about: r.about, code: r.code, saved: '' }); c.v = chats.say(c, { who: 'app', name: r.name, text: r.about, code: r.code, shot }).at; chats.keep(); }
 const small = (s) => { const a = document.createElement('canvas'), b = document.createElement('canvas'); a.width = 320; a.height = 240; b.width = 160; b.height = 120; a.getContext('2d').putImageData(new ImageData(s.pixels, 320, 240), 0, 0); const x = b.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(a, 0, 0, 160, 120); return b.toDataURL('image/webp', .8); };
 $('ask').onsubmit = (e) => { e.preventDefault(); const t = $('idea').value; if (busy || !t.trim() || (kind === 'app' && !deck)) return; $('idea').value = ''; grow(); put('draft', ''); send(t); };
-const grow = () => { const i = $('idea'); i.style.height = 'auto'; i.style.height = Math.min(180, i.scrollHeight) + 'px'; };
+function grow() { const i = $('idea'); i.style.height = 'auto'; i.style.height = Math.min(180, i.scrollHeight) + 'px'; }
 $('idea').value = get('draft', ''); $('idea').oninput = () => { grow(); if (!chat) put('draft', $('idea').value); };
 $('idea').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('ask').requestSubmit(); } };
 $('new').onclick = () => { halt(); fresh(); };

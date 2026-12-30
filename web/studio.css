@@ -199,7 +199,7 @@
 .tst .log .connect{margin:0}
 .tst .talk .ask{margin:0 12px 12px;padding:12px 12px 12px 18px}
 .tst .talk .ask label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.tst .talk .ask textarea{margin:0;padding:4px 0;min-height:0;max-height:180px;font-size:17px}
+.tst .talk .ask textarea{margin:0;padding:4px 0;min-height:0;max-height:180px;color-scheme:dark;font-size:17px}
 .tst .show{position:sticky;top:20px}
 @media(max-width:1240px){
 .tst .desk{grid-template-columns:minmax(340px,5fr) minmax(0,7fr)}
