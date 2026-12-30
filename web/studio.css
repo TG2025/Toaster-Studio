@@ -173,6 +173,42 @@
 .tst .connect .chips button{text-align:left;padding-block:8px}
 .tst .connect .fine{margin-top:10px;font-size:13px;line-height:1.45;color:#a1a1a6}
 .tst .connect>.btn{margin-top:14px}
+.tst .connect .wait b::before{box-shadow:inset 0 0 0 2px var(--warm)}
+.tst .connect .which{display:grid;gap:8px;margin-top:10px}
+.tst .connect .which p{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;padding:10px 14px;border-radius:14px;background:#000;font-size:15px}
+.tst .connect .which b{font-weight:500}
+.tst .connect .which b::before{display:inline-block;width:22px}
+.tst .connect .which .no{color:#a1a1a6}
+.tst .connect .which .no b::before{content:"\2715";color:#ff8a70}
+.tst .connect .which .yes{box-shadow:inset 0 0 0 2px #30d158}
+.tst .connect .which .yes b::before{content:"\2713";color:#30d158}
+.tst .connect .which code{margin-left:auto;font-size:13px;color:#a1a1a6}
+.tst .connect .doors{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.tst .connect details{margin-top:14px}
+.tst .connect summary{min-height:32px;color:var(--warm);cursor:pointer}
+.tst .connect .again{display:flex;flex-wrap:wrap;gap:10px}
+.tst .connect .again .btn{margin-top:14px}
+/* Uploading an app with live data (web/studio.js) */
+.tst dialog #st-trail{display:grid;gap:12px;margin:20px 0 0;padding:0;list-style:none}
+.tst dialog #st-trail[hidden]{display:none}
+.tst dialog #st-trail li{align-items:center;color:var(--soft)}
+.tst dialog #st-trail li::before{content:"";width:22px;height:22px;box-sizing:border-box;counter-increment:none}
+.tst dialog #st-trail .now{color:var(--ink);font-weight:500}
+.tst dialog #st-trail .now::before{background:none;border:3px solid var(--field);border-top-color:var(--go);animation:st-round 1s linear infinite}
+.tst dialog #st-trail .done{color:var(--ink)}
+.tst dialog #st-trail .done::before{content:"\2713";background:#1f8a43;color:#fff;font-size:13px}
+.tst dialog #st-trail .bad::before{content:"!";background:#b3261e;color:#fff;font-size:13px}
+.tst dialog small{display:block;margin-top:14px;font-size:12px;color:var(--soft)}
+.tst dialog small:empty{display:none}
+.tst dialog .nets{display:grid;gap:8px;max-height:232px;margin-top:16px;overflow:auto}
+.tst dialog .nets button{display:flex;flex:none;align-items:center;gap:10px;min-height:48px;padding:0 16px;border:0;border-radius:14px;background:var(--field);color:var(--ink);font-size:16px;text-align:left}
+.tst dialog .nets button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--go)}
+.tst dialog .nets span{margin-left:auto;font-size:14px;color:var(--soft)}
 .tst dialog [data-up=wifi] label{display:block;margin-top:16px;font-weight:500}
-.tst dialog [data-up=wifi] input{display:block;width:100%;min-height:48px;margin-top:6px;padding:0 16px;border:0;border-radius:14px;background:var(--field);font-size:16px}
+.tst dialog [data-up=wifi] label[hidden]{display:none}
+.tst dialog [data-up=wifi] label input:not([type=checkbox]){display:block;width:100%;min-height:48px;margin-top:6px;padding:0 16px;border:0;border-radius:14px;background:var(--field);font-size:16px}
+.tst dialog [data-up=wifi] .see{display:flex;align-items:center;gap:10px;margin-top:10px;min-height:32px;font-weight:400}
+.tst dialog .see input{width:20px;height:20px;margin:0;accent-color:var(--go)}
+@keyframes st-round{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.tst dialog #st-trail .now::before{animation:none}}
 @media (max-width:480px){.tst .connect form{flex-wrap:wrap}.tst .connect form .btn{width:100%}.tst .connect input,.tst .connect select{flex:1 0 100%}}

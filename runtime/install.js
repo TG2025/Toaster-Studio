@@ -4,7 +4,8 @@
 //   await deck.install({ id, name, code, usesKeys }, function (part) {});
 //   await deck.close();
 // For live data, before install(): deck.live(address, pass), deck.networks(), deck.wifi(name, password), deck.online(), and
-// install({ ..., setup: {...} }) with what the person filled in.
+// install({ ..., setup: {...} }) with what the person filled in. After it, deck.onLine gets what the Playdeck says by itself:
+// "@data <number> <ok or the error> <free memory> <least ever free>" for each answer from the internet, and "@stopped ...".
 (function (root) {
   function crc32(b) {
     var c = ~0;
@@ -94,14 +95,17 @@
     },
     // { state: 'none' | 'ok' | 'failed', name }. Waits while the Playdeck connects.
     online: async function (wait) {
-      for (var end = Date.now() + (wait || 20000), r = { state: 'none', name: '' }; ;) {
+      for (var end = Date.now() + (wait || 20000), since = 0, r = { state: 'none', name: '' }; ;) {
         var l = (await this.collect('net', 4000, /^@net /))[0];
         if (l) r = { state: l[1], name: unb64(l[3]) };
         if (r.state === 'ok' || r.state === 'none') return r;
-        if (Date.now() > end) return { state: 'failed', name: r.name };
+        if (r.state !== 'failed') since = 0; else since = since || Date.now();
+        if (Date.now() > end || (since && Date.now() - since > 8000)) return { state: 'failed', name: r.name };
         await new Promise(function (d) { setTimeout(d, 700); });
       }
     },
+    menu: function () { return this.ask('menu'); },
+    run: function (id) { return this.ask('run ' + id, 10000); },
     wifi: function (name, password) { return this.ask('wifi ' + text(name) + (password ? ' ' + text(password) : '')); },
     close: async function () {
       try { await this.reader.cancel(); this.reader.releaseLock(); this.writer.releaseLock(); await this.port.close(); } catch (e) { /* already gone */ }

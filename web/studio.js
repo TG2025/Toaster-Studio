@@ -188,7 +188,7 @@ const upStep = (which, note, bad) => {
 let usbReady;
 $('upload').onclick = () => {
   if (!now) return;
-  if (usesNet(now.code) && UP) { if (!wires.live() || wires.missing().length) return wires.show(); }
+  if (usesNet(now.code) && UP) { if (!wires.live() || wires.missing().length || wires.wrong()) return wires.show(); }
   talks.hidden = !usesNet(now.code); talks.textContent = 'This app gets its data over your Wi-Fi from ' + (websites(now.code).join(', ') || 'the link you connected') + '.';
   $('up-app').textContent = now.name; $('allow').hidden = !usesKeys(now.code); $('allow-ok').checked = false;
   upStep(!UP ? 'soon' : 'serial' in navigator ? 'start' : 'other'); box.showModal();
@@ -197,42 +197,119 @@ $('upload').onclick = () => {
 root.querySelectorAll('#st-up [data-close]').forEach((b) => { b.onclick = () => box.close(); });
 box.onclick = (e) => { if (e.target === box) box.close(); };
 const talks = document.createElement('p'); talks.id = 'st-talks'; $('choose').parentElement.before(talks);
-// The Wi-Fi step: only for apps with live data, and only when the Playdeck isn't online yet.
-const wifi = document.createElement('div'); wifi.dataset.up = 'wifi'; wifi.hidden = true;
-wifi.innerHTML = '<h2>Put your Playdeck on Wi-Fi.</h2><p>Your Playdeck uses 2.4 GHz Wi-Fi. Your computer can stay on the network it uses now.</p><form><label>Network<input name="net" placeholder="Pick or type your network" list="st-nets" required maxlength="32" autocomplete="off"></label><datalist id="st-nets"></datalist><label>Password<input name="pw" type="password" maxlength="64" autocomplete="off"></label><div class="acts"><button class="btn">Connect</button><button class="btn line" type="button" data-skip>Close</button></div></form>';
-$('up-note').before(wifi);
-async function goOnline(usb) {
-  let s = await usb.online(12000); if (s.state === 'ok') return true;
-  upStep('wifi', 'Looking for networks…'); const form = wifi.querySelector('form'), f = form.elements, go = form.querySelector('.btn'); f.net.value = s.name; f.pw.value = '';
-  let left = false; const stop = () => { left = true; };
-  const nets = await usb.networks().catch(() => []); $('nets').replaceChildren(...nets.map((n) => { const o = document.createElement('option'); o.value = n.name; return o; }));
-  upStep('wifi', s.state === 'failed' ? `“${s.name}” didn’t connect. Choose a network and type its password.` : '', s.state === 'failed');
+// An app with live data shows what happens on the Playdeck, up to the first real answer from the internet.
+const make = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+const trail = make('<ul id="st-trail" data-up="none" hidden><li data-t="usb"></li><li data-t="wifi"></li><li data-t="app"></li><li data-t="data"></li></ul>');
+const wifi = make(`<div data-up="wifi" hidden><p>Pick your network. Your Playdeck uses 2.4 GHz Wi-Fi. Your computer doesn’t have to be on the same one.</p><div class="nets"></div>
+<form><label data-name>Name of the network<input name="net" maxlength="32" autocomplete="off" spellcheck="false"></label><label data-pw>Password<input name="pw" type="password" maxlength="64" autocomplete="off"></label><label class="see" data-pw><input name="see" type="checkbox"> Show the password</label><div class="acts"><button class="btn">Connect</button><button class="btn line" type="button" data-scan>Look again</button><button class="btn line" type="button" data-close>Close</button></div></form></div>`);
+const check = make('<div data-up="check nodata" hidden><p></p><div class="acts" data-up="nodata" hidden><button class="btn" type="button" data-do="again">Try again</button><button class="btn line" type="button" data-do="wifi">Change Wi-Fi</button><button class="btn line" type="button" data-close>Close</button></div><small></small></div>');
+const live = make('<div data-up="live" hidden><p></p><div class="acts"><button class="btn" type="button" data-close>Done</button><button class="btn line" type="button" data-do="wifi">Change Wi-Fi</button></div></div>');
+box.querySelector('[data-up=busy]').before(trail); $('up-note').before(wifi, check, live);
+{ const t = box.querySelectorAll('#st-up-title [data-up]'); t[0].dataset.up += ' wifi check nodata'; if (t[1]) t[1].dataset.up += ' live'; }
+[wifi, check, live].forEach((x) => { x.querySelector('[data-close]').onclick = () => box.close(); });
+const mark = (t, state, text) => { const li = trail.querySelector(`[data-t=${t}]`); li.className = state; li.textContent = text; };
+const quote = (t) => '“' + t + '”';
+// Resolves when the person closes the window, so nothing keeps waiting.
+const shut = () => new Promise((d) => box.addEventListener('close', () => d(null), { once: true }));
+const pressed = (el) => Promise.race([shut(), new Promise((d) => el.querySelectorAll('[data-do]').forEach((b) => { b.onclick = () => d(b.dataset.do); }))]);
+
+// Lets the person pick a network. true when the Playdeck is on Wi-Fi, false when they closed the window.
+async function pickWifi(usb, before) {
+  const form = wifi.querySelector('form'), f = form.elements, go = form.querySelector('.btn'), list = wifi.querySelector('.nets'), closed = shut(); let open = true, nets = [], net = null; closed.then(() => { open = false; });
+  const choose = (n, focus) => {
+    net = n; form.hidden = !n; if (!n) return; list.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.net === n));
+    form.querySelector('[data-name]').hidden = !n.other; form.querySelectorAll('[data-pw]').forEach((x) => { x.hidden = !n.locked; }); f.net.value = n.other ? '' : n.name; f.pw.value = ''; if (focus) (n.other ? f.net : n.locked ? f.pw : go).focus();
+  };
+  const other = { name: '', locked: true, other: true };
+  const scan = async () => {
+    upStep('wifi', 'Looking for networks…'); form.hidden = true; list.replaceChildren();
+    nets = await usb.networks().catch(() => []); if (!open) return;
+    list.replaceChildren(...[...nets, other].map((n) => { const b = document.createElement('button'); b.type = 'button'; b.net = n; b.textContent = n.other ? 'Another network' : n.name; if (n.name && !n.locked) b.append(Object.assign(document.createElement('span'), { textContent: 'no password' })); b.onclick = () => { upStep('wifi'); choose(n, true); }; return b; }));
+    const old = nets.find((n) => n.name === before?.name);
+    upStep('wifi', !before?.name ? '' : old ? `${quote(before.name)} didn’t let your Playdeck in. Type its password again, or pick another network.` : `Your Playdeck can’t see ${quote(before.name)} here. Pick another network.`, !!before?.name); if (old) choose(old, true);
+    if (!nets.length) { upStep('wifi', 'Your Playdeck doesn’t see any networks. Move it closer to your router and look again, or type the name.', true); choose(other); }
+  };
+  f.see.checked = false; f.pw.type = 'password'; f.see.onchange = () => { f.pw.type = f.see.checked ? 'text' : 'password'; };
+  form.querySelector('[data-scan]').onclick = scan; mark('wifi', 'now', 'Connect to Wi-Fi'); await scan();
   for (;;) {
-    const sent = await new Promise((d) => { form.onsubmit = (e) => { e.preventDefault(); d(true); }; wifi.querySelector('[data-skip]').onclick = () => { stop(); d(false); }; box.addEventListener('close', () => { stop(); d(false); }, { once: true }); });
-    if (!sent || left) { box.close(); return false; }
-    go.disabled = true; upStep('wifi', 'Connecting…');
-    try { await usb.wifi(f.net.value, f.pw.value); await new Promise((d) => setTimeout(d, 1500)); s = await usb.online(25000); } finally { go.disabled = false; }
-    if (left) return false;
-    if (s.state === 'ok') { f.pw.value = ''; return true; }
-    upStep('wifi', 'That didn’t work. Check the password, and that this is a 2.4 GHz network.', true);
+    const sent = await Promise.race([closed, new Promise((d) => { form.onsubmit = (e) => { e.preventDefault(); d(true); }; })]);
+    if (!sent || !open) return false;
+    const name = f.net.value.trim(), pw = net.locked ? f.pw.value : '';
+    if (!name) { upStep('wifi', 'Type the name of your network.', true); continue; }
+    if (net.locked && !net.other && pw.length < 8) { upStep('wifi', 'A Wi-Fi password has at least 8 characters.', true); f.pw.focus(); continue; }
+    go.disabled = true; upStep('wifi', `Connecting to ${quote(name)}…`); let s;
+    try { await usb.wifi(name, pw); await new Promise((d) => setTimeout(d, 1500)); s = await usb.online(25000); } finally { go.disabled = false; }
+    if (!open) return false;
+    if (s.state === 'ok') { f.pw.value = ''; mark('wifi', 'done', 'On Wi-Fi ' + quote(name)); return true; }
+    upStep('wifi', nets.some((n) => n.name === name) ? 'That didn’t work. Check the password. Capitals count.' : `Your Playdeck can’t find ${quote(name)}. Check the name, and that it is a 2.4 GHz network.`, true); f.pw.focus();
   }
 }
+// Listens to the Playdeck until live data arrives, or until it is clear that it won't. { ok } or { why, text, fine, app }
+async function arrived(usb, said, closed) {
+  let from = 0, last = null, offline = 0; const end = Date.now() + 60000; let open = true; closed.then(() => { open = false; });
+  while (open && Date.now() < end) {
+    for (; from < said.length; from++) {
+      const [what, , how, free, least] = said[from].split(' ');
+      if (what === '@stopped') return { text: 'The app stopped: ' + said[from].split(' ').slice(2).join(' '), app: true };
+      if (what !== '@data') continue;
+      if (how === 'ok') return { ok: true };
+      last = { how, free, least }; if (how === 'offline') offline++;
+      if (!['offline', 'busy'].includes(how) || offline > 3) { offline = 9; break; }
+    }
+    if (offline === 9 || (last && !['offline', 'busy'].includes(last.how))) break;
+    if (usb.gone) return { text: 'Your Playdeck was unplugged. Plug it back in and upload the app again.', gone: true };
+    await new Promise((d) => setTimeout(d, 250));
+  }
+  if (!open) return null;
+  const fine = last ? `For support: ${last.how} ${last.free} ${last.least}` : 'For support: no answer';
+  if (last?.how === 'key') return { text: 'One of your accounts or links doesn’t work anymore. Check it on this page.', fine, page: true };
+  if (last?.how === 'setup') return { text: 'Your Playdeck misses a step of this app. Finish the steps on this page, then upload it again.', fine, page: true };
+  if (last?.how === 'busy') return { text: 'The website is busy. Your Playdeck keeps trying by itself.', fine };
+  if (last && last.how !== 'offline') return { text: 'The website answered, but not with what this app needs. Try the app on this page first.', fine };
+  const s = await usb.online(6000).catch(() => ({ state: 'failed', name: '' }));
+  if (s.state !== 'ok') return { text: `Your Playdeck lost ${s.name ? quote(s.name) : 'Wi-Fi'}. Move it closer to your router, or pick another network.`, fine };
+  if (last && +last.least < 16000) return { text: 'Your Playdeck is on Wi-Fi, but this app leaves too little memory to get live data. Ask for a simpler version: fewer screens, fewer things at once.', fine, app: true };
+  return { text: `Your Playdeck is on ${quote(s.name)}, but the internet doesn’t answer there. Networks in offices and hotels often block devices. A hotspot on your phone usually works.`, fine };
+}
 $('choose').onclick = async () => {
-  const app = now, allowed = $('allow-ok').checked;
+  const app = now, allowed = $('allow-ok').checked, net = usesNet(app.code);
   if (usesKeys(app.code) && !allowed) return upStep('start', 'This app presses keys on your computer. Tick the box to allow that.', true);
-  let usb;
+  let usb, id; const closed = shut(), said = []; let open = true; closed.then(() => { open = false; });
   try {
     await usbReady;
     usb = await PlaydeckUsb.connect();
     if (usb.version !== root.dataset.firmwareVersion) { await usb.close(); usb = null; return upStep('first'); }
-    const net = usesNet(app.code);
-    if (net) { upStep('busy'); $('bar').removeAttribute('value'); await usb.live(wires.address, await wires.pass()); if (!(await goOnline(usb))) return; }
+    trail.dataset.up = net ? 'busy wifi check nodata live' : 'none';
+    if (net) {
+      mark('usb', 'done', 'Playdeck found'); mark('wifi', 'now', 'Connecting to Wi-Fi'); mark('app', '', 'Send ' + quote(app.name)); mark('data', '', 'Get your live data'); $('bar').removeAttribute('value'); upStep('busy');
+      await usb.menu(); await usb.live(wires.address, await wires.pass());
+      const s = await usb.online(15000); if (!open) return;
+      if (s.state === 'ok') mark('wifi', 'done', 'On Wi-Fi ' + quote(s.name)); else if (!(await pickWifi(usb, s))) return;
+      mark('app', 'now', 'Sending ' + quote(app.name)); usb.onLine = (l) => said.push(l);
+    }
     upStep('busy'); $('bar').value = 0;
-    await usb.install({ name: app.name, code: app.code, usesKeys: usesKeys(app.code), setup: net || wires.setup().length ? wires.values() : null }, (part) => { $('bar').value = part; });
-    upStep('done');
+    id = await usb.install({ name: app.name, code: app.code, usesKeys: usesKeys(app.code), setup: net || wires.setup().length ? wires.values() : null }, (part) => { $('bar').value = part; });
+    if (!net) return upStep('done');
+    mark('app', 'done', quote(app.name) + ' is on your Playdeck');
+    for (;;) {
+      let r = { later: true };
+      if (wires.asks()) { mark('data', 'now', 'Getting your live data'); check.querySelector('p').textContent = 'This takes up to a minute the first time.'; check.querySelector('small').textContent = ''; upStep('check'); r = await arrived(usb, said, closed); }
+      if (!open || !r) return;
+      if (r.ok || r.later) {
+        mark('data', r.ok ? 'done' : '', r.ok ? 'Your live data arrived' : 'It gets live data when you use it');
+        live.querySelector('p').textContent = `${app.name} is running now. Hold the knob for a second to see all your apps.`; upStep('live');
+      } else {
+        mark('data', 'bad', 'No live data yet'); check.querySelector('p').textContent = r.text; check.querySelector('small').textContent = r.fine || ''; upStep('nodata');
+        check.querySelector('[data-do=wifi]').hidden = !!(r.app || r.page || r.gone); if (r.gone) check.querySelector('.acts').hidden = true;
+        if (r.page) closed.then(() => wires.show());
+      }
+      const what = await pressed(r.ok || r.later ? live : check); if (!what || !open) return;
+      if (what === 'wifi') { await usb.menu(); if (!(await pickWifi(usb))) return; }
+      said.length = 0; await usb.run(id);
+    }
   } catch (e) {
     if (e.name === 'NotFoundError') return upStep('start');
-    upStep('start', e.name === 'InvalidStateError' || e.name === 'NetworkError' ? 'Another tab or program is using your Playdeck. Close it and try again.' : e.message || 'Something went wrong. Unplug your Playdeck, plug it back in and try again.', true);
+    if (open) upStep('start', e.name === 'InvalidStateError' || e.name === 'NetworkError' ? 'Another tab or program is using your Playdeck. Close it and try again.' : e.message || 'Something went wrong. Unplug your Playdeck, plug it back in and try again.', true);
   } finally { await usb?.close(); }
 };
 // The same installer as the Firmware Library (ESP Web Tools). The area with saved settings (0x9000 to 0xE000) is never written.

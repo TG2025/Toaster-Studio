@@ -14,7 +14,7 @@ function coming() { var out = [], i; for (i = 0; list && i < list.length; i++) i
 
 app({
   name: 'Next meeting',
-  setup: [{ id: 'calendar', type: 'link', label: 'Your calendar', url: 'https://calendar.google.com/calendar/r/settings', steps: ['Open Google Calendar on a computer, then Settings.', 'On the left, click your own calendar.', 'Scroll to "Secret address in iCal format" and copy it.', 'Paste it here. Outlook and Apple calendar links work too.'] }],
+  setup: [{ id: 'calendar', type: 'link', label: 'Your calendar', url: 'https://calendar.google.com/calendar/u/0/r/settings', steps: ['Open Google Calendar on a computer, then Settings.', 'On the left, click your own calendar.', 'Scroll to "Secret address in iCal format" and copy it.', 'Paste it here. Outlook and Apple calendar links work too.'] }],
   start: function () {
     net.get('{calendar}', {
       every: 300, as: 'calendar', take: 8,
