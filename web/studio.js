@@ -5,8 +5,13 @@ import { connect, usesNet, websites } from './connect.js';
 import { store, view as chatView, history, title, current } from './chat.js';
 const BASE = new URL('..', import.meta.url), root = document.querySelector('.tst'), $ = (id) => root.querySelector('#st-' + id);
 const API = root.dataset.api.replace(/\/$/, ''), ACORN = 'https://cdn.jsdelivr.net/npm/acorn@8.15.0/dist/acorn.js';
-// All made by typing one line on this page.
+// The first five were designed by hand, to show what the Playdeck can do. The rest were made by typing one line on this page.
 const EXAMPLES = [
+  ['markets', 'Markets', 'Four stocks and their last month. Press a key for the chart, turn the knob to go back in time. Needs a free key from Twelve Data. An example by Toasty Gear.'],
+  ['meet-controls', 'Meet controls', 'Microphone, camera, raise hand and captions for Google Meet, volume on the knob. Press the knob to choose Mac or Windows. An example by Toasty Gear.'],
+  ['inbox-flow', 'Inbox flow', 'Clear your Gmail inbox with keys: archive, snooze, reply and star. The knob goes to the next email. Turn on keyboard shortcuts in Gmail first. An example by Toasty Gear.'],
+  ['sky', 'Sky', 'The sky outside, hour by hour. The keys find now, the next rain, the warmest and the coldest hour. Data: MET Norway. An example by Toasty Gear.'],
+  ['focus-flight', 'Focus flight', 'Pick a planet and press the knob. You arrive when your focus time is over. An example by Toasty Gear.'],
   ['launch-checklist', 'Launch checklist', 'Made with one sentence: “A launch checklist for my workday. Each key is one of my four tasks. When all four are done, I press the knob and a rocket takes off.”'],
   ['meeting-meter', 'Meeting meter', 'Made with one sentence: “A meeting meter that shows what our meeting costs while it runs. The knob sets how many people are in the room.”'],
   ['record-player', 'Record player', 'Made with one sentence: “A record player for my music. Keys for previous, next, mute and play. The knob is the volume.”'],
@@ -21,15 +26,15 @@ const EXAMPLES = [
   ['glow-clock', 'Glow clock', 'Turn the knob for another clock, press it for 12 or 24 hours. The bottom right key changes the color.'],
   ['water-glass', 'Water glass', 'One key adds a glass, one adds two. The bottom keys take one back and show your week. Press the knob to set your goal.']];
 
-// The first three play by themselves on the display. A step: [words under the Playdeck, what happens, how long to watch].
-// k1 to k4 is a key, turn is one click of the knob, press is the knob, x600 lets time run 600 times faster for that step.
+// The first five play by themselves on the display. A step: [words under the Playdeck, what happens, how long to watch].
+// k1 to k4 is a key, turn is one click of the knob, back one the other way, press is the knob, x600 lets time run 600 times faster for that step.
+const times = (n, what, ms) => Array.from({ length: n }, () => ['', what, ms]);
 const DEMOS = [
-  [['Four tasks for today, one on each key.', '', 2200], ['Done? Press its key.', 'k1', 1000], ['', 'k2', 800], ['', 'k4', 800], ['', 'k3', 1600],
-    ['All four done. Press the knob.', '', 1500], ['', 'press', 2600], ['Lift-off!', '', 6200]],
-  [['What does a meeting cost?', '', 2000], ['Turn the knob to add people.', 'turn', 450], ['', 'turn', 450], ['', 'turn', 450], ['', 'turn', 1900],
-    ['Press it to start.', 'press', 2600], ['Half an hour later…', 'x600', 3000], ['That was an expensive chat.', 'press', 3200]],
-  [['Your music, on a record.', '', 1800], ['Press play and the needle drops.', 'k4', 2800], ['Skip to the next song.', 'k2', 1700], ['', 'k2', 1900],
-    ['Turn the knob for the volume.', 'turn', 500], ['', 'turn', 500], ['', 'turn', 1600], ['It works with the music on your computer.', '', 2800]]];
+  [['Your stocks at a glance. These are example prices.', '', 3000], ['One key opens the chart.', 'k2', 3000], ['Turn the knob to go back in time.', 'back', 170], ...times(7, 'back', 170), ['', '', 1100], ['Jump to another stock.', 'k4', 2900], ['', 'k1', 2900]],
+  [['Your next call, on four keys.', '', 2400], ['Mute yourself.', 'k1', 1700], ['Camera off.', 'k2', 1600], ['Raise your hand.', 'k3', 2200], ['Switch on the captions.', 'k4', 2800], ['Turn the knob for the volume.', 'turn', 260], ...times(3, 'turn', 260), ['', 'turn', 1300], ['And you’re back.', 'k1', 500], ['', 'k2', 1900]],
+  [['Ten emails to go.', '', 2000], ['Archive.', 'k1', 1500], ['Snooze it for later.', 'k2', 1500], ['Give it a star.', 'k4', 1500], ['Faster…', 'k1', 480], ...times(6, 'k1', 480), ['Inbox: beaten.', 'k1', 5200]],
+  [['The sky outside, on your desk. Example weather.', '', 2600], ['Turn the knob to see what’s coming.', 'turn', 900], ...times(5, 'turn', 1100), ['', 'turn', 1100], ['', 'turn', 1500], ['When does it get cold?', 'k4', 2600], ['And back to now.', 'k1', 2200]],
+  [['Where do you want to focus?', '', 2000], ['', 'turn', 1300], ['', 'turn', 1300], ['', 'back', 1300], ['Press the knob for lift-off.', 'press', 6000], ['Time flies when you focus.', 'x500', 6100], ['', 'x1', 4600]]];
 
 const get = (k, d) => { try { return JSON.parse(localStorage.getItem('studio-' + k)) ?? d; } catch { return d; } };
 const put = (k, v) => { try { localStorage.setItem('studio-' + k, JSON.stringify(v)); } catch { /* private window */ } };
@@ -127,7 +132,7 @@ root.querySelectorAll('.key').forEach((b) => {
   k.addEventListener('wheel', (e) => { e.preventDefault(); wheel += e.deltaY; if (Math.abs(wheel) > 30) { turn(wheel > 0 ? 1 : -1); wheel = 0; } }, { passive: false });
   k.addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); turn(d); } });
 }
-// ---- the demo: the display plays three apps, one after the other, until someone takes over ----
+// ---- the demo: the display plays five apps, one after the other, until someone takes over ----
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let demo = null, starters = [], seen = true, reading = false, tapped;
 const demoApps = $('demo-apps'), demoGo = $('demo-go'), demoSay = $('demo-say');
@@ -137,7 +142,7 @@ const tap = (el) => { clearTimeout(tapped); root.querySelectorAll('.tap').forEac
 const act = (what) => {
   deck.speed = what[0] === 'x' ? +what.slice(1) : 1;
   if (what[0] === 'k') { const n = +what[1]; tap(root.querySelector(`[data-k="${n}"]`)); key(n, true); setTimeout(() => key(n, false), 160); }
-  if (what === 'turn' || what === 'press') { tap($('knob')); if (what === 'turn') turn(1); else push(); }
+  if (what === 'turn' || what === 'back' || what === 'press') { tap($('knob')); if (what === 'press') push(); else turn(what === 'back' ? -1 : 1); }
 };
 function play(i) {
   const steps = DEMOS[i]; starters[i].saved = '';
@@ -500,7 +505,7 @@ try {
   deck = new PlaydeckPlayer($('screen'), { sources: [fonts, icons, net, runtime], onEvent: events });
   starters = EXAMPLES.map(([id, name, about], i) => ({ id, name, about, code: codes[i] }));
   demoApps.replaceChildren(...DEMOS.map((_, i) => { const b = document.createElement('button'); b.type = 'button'; b.append(document.createElement('i'), starters[i].name); b.setAttribute('aria-pressed', false); b.onclick = () => play(i); return b; }));
-  if (still) { load(starters[0]); tell('Press play to see three apps.'); } else play(0);
+  if (still) { load(starters[0]); tell('Press play to see five apps.'); } else play(0);
   draw(true);
   goes(); requestAnimationFrame(run);
 } catch { log.append(talk.row({}, { who: 'note', bad: true, text: 'The virtual Playdeck didn’t load. Reload the page to try again.' })); }

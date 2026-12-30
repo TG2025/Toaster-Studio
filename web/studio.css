@@ -70,8 +70,8 @@
 .tst .key.tap,.tst .knob.tap{box-shadow:0 0 0 .55cqw #fff}
 .tst .knob i{transition:transform .12s}
 .tst .demo{max-width:600px;margin:0 auto 20px}
-.tst .demo-apps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.tst .demo-apps button{position:relative;min-height:44px;padding:8px 0 6px;border:0;background:none;color:#a1a1a6;font-size:14px;line-height:1.3;text-align:start}
+.tst .demo-apps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.tst .demo-apps button{position:relative;align-content:start;min-height:44px;padding:8px 0 6px;border:0;background:none;color:#a1a1a6;font-size:14px;line-height:1.3;text-align:start}
 .tst .demo-apps button:hover,.tst .demo-apps [aria-pressed=true]{color:#fff}
 .tst .demo-apps button::before,.tst .demo-apps i{content:"";position:absolute;inset:0 0 auto;height:3px;border-radius:3px;background:rgb(255 255 255/.24)}
 .tst .demo-apps i{background:#fff;transform:scaleX(0);transform-origin:0 50%}
@@ -81,7 +81,7 @@
 .tst .demo-now button:hover{background:rgb(255 255 255/.24)}
 .tst .demo-now button::before{content:"";position:absolute;inset:14px 13px 14px 16px;background:#fff;clip-path:polygon(0 0,100% 50%,0 100%)}
 .tst .demo-now button.on::before{inset:15px;clip-path:polygon(0 0,34% 0,34% 100%,0 100%,0 0,66% 0,100% 0,100% 100%,66% 100%,66% 0)}
-@media(max-width:480px){.tst .demo-now p{font-size:18px}.tst .demo-apps button{font-size:13px}}
+@media(max-width:480px){.tst .demo-now p{font-size:18px}.tst .demo-apps{gap:8px}.tst .demo-apps button{font-size:12px}}
 .tst .knobs{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:18px}
 .tst .knobs button{min-height:44px;padding:0 16px;border:0;border-radius:99px;background:rgb(255 255 255/.12);color:#fff;font-size:14px}
 .tst .knobs button:hover{background:rgb(255 255 255/.2)}
