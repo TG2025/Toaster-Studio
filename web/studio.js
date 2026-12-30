@@ -2,6 +2,7 @@
 // The theme template holds the words and the markup; this file, loaded from the same commit as the rest of the
 // repository, makes it work. Claude is asked by the Toaster API (address in data-api), which counts free tries and credits ("slices" in the API).
 import { connect, usesNet, websites } from './connect.js';
+import { store, view as chatView, history, title, current } from './chat.js';
 const BASE = new URL('..', import.meta.url), root = document.querySelector('.tst'), $ = (id) => root.querySelector('#st-' + id);
 const API = root.dataset.api.replace(/\/$/, ''), ACORN = 'https://cdn.jsdelivr.net/npm/acorn@8.15.0/dist/acorn.js';
 // All made by typing one line on this page.
@@ -34,12 +35,6 @@ const get = (k, d) => { try { return JSON.parse(localStorage.getItem('studio-' +
 const put = (k, v) => { try { localStorage.setItem('studio-' + k, JSON.stringify(v)); } catch { /* private window */ } };
 const text = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(u); return r.text(); };
 const script = (u) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = no; document.head.append(s); });
-const say = (el, s, plans) => {
-  el.hidden = !s; el.textContent = s || '';
-  if (!plans) return;
-  const link = (t, h) => { const a = document.createElement('a'); a.href = h; a.textContent = t; el.append(' ', a); };
-  link('See plans', '#plans'); if (!signedIn) link('Sign in', root.dataset.login);
-};
 
 // ---- the Toaster API ----
 let token, visitor, signedIn = false;
@@ -61,7 +56,7 @@ function quota(d) {
   signedIn = !!d.signedIn;
   const parts = signedIn && typeof d.slices === 'number' ? [d.slices + (d.slices === 1 ? ' credit' : ' credits')] : [];
   parts.push(d.remaining > 0 ? d.remaining + (d.remaining === 1 ? ' free try' : ' free tries') + ' left today' : 'No free tries left today');
-  $('left').textContent = $('part-left').textContent = parts.join(' · ');
+  $('left').textContent = parts.join(' · ');
 }
 async function api(body) {
   const r = await fetch(API + '/generate', { method: 'POST', headers: await headers({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
@@ -69,39 +64,44 @@ async function api(body) {
   if (!r.ok) throw Object.assign(new Error(d.error || 'upstream'), { code: d.error });
   return d;
 }
-const TROUBLE = {
-  limit: ['You’ve used today’s free tries. Pick a plan to keep going, or come back tomorrow.', 1],
-  no_slices: ['You’re out of credits. Top up with a plan to keep going.', 1],
-  busy: ['Studio Toaster is very busy today. Please try again tomorrow.'],
-  build: ['This one didn’t turn out well. Try saying it a little differently.']
-};
-const trouble = (el, e) => { const t = TROUBLE[e.code] || ['Something went wrong. Please try again.']; say(el, t[0], t[1]); };
 let busy = false;
-const lock = (on) => { busy = on; root.querySelectorAll('form.ask button,form.change button').forEach((b) => { b.disabled = on; }); };
 
 // ---- the virtual Playdeck ----
-let deck, sources, now = null, mine = get('apps', []);
+// chat: the one on screen, or an example, or null for a new one. now: the app on the display. They differ while the demo plays.
+let deck, sources, now = null, chat = null, kind = 'app', working = null, flash = null;
+const chats = store();
 const NICE = { playpause: 'Play or pause', next: 'Next', previous: 'Previous', stop: 'Stop', volumeup: 'Volume up', volumedown: 'Volume down', mute: 'Mute' };
 let gone;
-const wires = connect({ live: root.dataset.live, spot: $('about'), reload: (a) => { if (a.own) put('apps', mine); if (a === now && deck) load(a); }, repair: (t) => mend(t) });
+const wires = connect({ live: root.dataset.live, reload: (a) => { if (a.own) chats.keep(); if (a === now && deck) load(a); }, repair: (t) => mend(t) });
 const events = (e) => {
   if (e.type === 'ready' && now) wires.ready(e.setup);
   if (e.type === 'net') wires.ask(e.id, e.request, (id, a) => deck.reply(id, a));
-  if (e.type === 'error') { halt(); say($('say'), 'This app stopped: ' + e.message); }
-  if (e.type === 'save' && now && !demo) { now.saved = e.text; if (now.own) put('apps', mine); }
+  if (e.type === 'error') {
+    halt(); if (!chat || chat !== now) return;
+    flash = { who: 'note', bad: true, text: 'This app stopped: ' + e.message, acts: busy ? [] : [['Repair it', () => fix('The app stopped, so it gets repaired.', `The app stops with this error: ${e.message}\nFix that and return the complete app.`)]] }; draw(true);
+  }
+  if (e.type === 'save' && now && !demo) { now.saved = e.text; if (now.own) chats.keep(); }
   if (e.type === 'keys') {
     $('pressed').textContent = 'On your computer: ' + (NICE[e.what] || e.what.split('+').map((k) => k[0].toUpperCase() + k.slice(1)).join(' + '));
     clearTimeout(gone); gone = setTimeout(() => { $('pressed').textContent = ''; }, 2500);
   }
 };
-function open(app, fresh) {
-  halt(); say($('say')); if (!fresh) $('steps').hidden = true; load(app);
+function open(a) {
+  halt(); flash = null; chat = a; kind = a.kind || 'app'; a.unread = false;
+  if (kind === 'part') { if (a.code) showPart(a); } else if (a.code) load(a);
+  draw(true);
 }
+function fresh(which = kind) { flash = null; chat = null; kind = which; draw(true); $('idea').focus({ preventScroll: true }); }
 function load(app) {
-  now = app; $('pressed').textContent = '';
-  $('name').textContent = app.name; $('about').textContent = app.about; $('code').textContent = app.code;
+  now = app; flash = null; $('pressed').textContent = ''; $('name').textContent = app.name; $('code').textContent = app.code;
   const filled = wires.before(app); deck.load(app.code, app.saved || '', true, filled, wires.live());
-  root.querySelectorAll('#st-starters button,#st-mine button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === app.id));
+  if (app.own && !current(app)?.shot) setTimeout(() => { if (now === app) picture(app, $('screen')); }, 1600);
+}
+// A small picture of a version, for the list and the conversation.
+function picture(c, from) {
+  const b = document.createElement('canvas'), x = b.getContext('2d'), t = current(c); if (!t || t.shot) return;
+  b.width = 160; b.height = 120; x.imageSmoothingQuality = 'high'; const k = Math.max(160 / from.width, 120 / from.height); x.drawImage(from, 80 - from.width * k / 2, 60 - from.height * k / 2, from.width * k, from.height * k);
+  t.shot = b.toDataURL('image/webp', .8); if (c.own) chats.keep(); draw();
 }
 let angle = 0;
 const turn = (d) => { angle += d * 18; $('knob').firstElementChild.style.setProperty('--a', angle + 'deg'); deck?.turn(d); };
@@ -172,10 +172,8 @@ new IntersectionObserver((e) => { seen = e[e.length - 1].intersectionRatio > .3;
 }
 
 $('ccw').onclick = () => turn(-1); $('cw').onclick = () => turn(1); $('push').onclick = push;
-$('restart').onclick = () => { if (now) { now.saved = ''; if (now.own) put('apps', mine); open(now); } };
+$('restart').onclick = () => { if (now) { now.saved = ''; if (now.own) chats.keep(); halt(); load(now); draw(); } };
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(now.code); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Select it and copy'; } setTimeout(() => { $('copy').textContent = 'Copy the code'; }, 1800); };
-const chip = (a) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = a.name; b.dataset.id = a.id; b.setAttribute('aria-pressed', now === a); b.onclick = () => open(a); return b; };
-const chips = () => { $('mine-box').hidden = !mine.length; $('mine').replaceChildren(...mine.map(chip)); };
 
 // ---- upload over USB: the Studio firmware once, then apps in a second ----
 // Closed until the firmware has run on real Playdecks: data-upload="open" opens it for everyone, ?upload=test for one visit.
@@ -188,7 +186,7 @@ const upStep = (which, note, bad) => {
 let usbReady;
 $('upload').onclick = () => {
   if (!now) return;
-  if (usesNet(now.code) && UP) { if (!wires.live() || wires.missing().length || wires.wrong()) return wires.show(); }
+  if (usesNet(now.code) && UP) { if (!wires.live() || wires.missing().length || wires.wrong()) { if (chat !== now) open(now); return wires.show(); } }
   talks.hidden = !usesNet(now.code); talks.textContent = 'This app gets its data over your Wi-Fi from ' + (websites(now.code).join(', ') || 'the link you connected') + '.';
   $('up-app').textContent = now.name; $('allow').hidden = !usesKeys(now.code); $('allow-ok').checked = false;
   upStep(!UP ? 'soon' : 'serial' in navigator ? 'start' : 'other'); box.showModal();
@@ -271,6 +269,7 @@ async function arrived(usb, said, closed) {
   if (last && +last.least < 16000) return { text: 'Your Playdeck is on Wi-Fi, but this app leaves too little memory to get live data. Ask for a simpler version: fewer screens, fewer things at once.', fine, app: true };
   return { text: `Your Playdeck is on ${quote(s.name)}, but the internet doesn’t answer there. Networks in offices and hotels often block devices. A hotspot on your phone usually works.`, fine };
 }
+const told = (app, t) => { if (app.own) { chats.say(app, { who: 'note', ...t }); if (chat === app) draw(true); } };
 $('choose').onclick = async () => {
   const app = now, allowed = $('allow-ok').checked, net = usesNet(app.code);
   if (usesKeys(app.code) && !allowed) return upStep('start', 'This app presses keys on your computer. Tick the box to allow that.', true);
@@ -289,7 +288,7 @@ $('choose').onclick = async () => {
     }
     upStep('busy'); $('bar').value = 0;
     id = await usb.install({ name: app.name, code: app.code, usesKeys: usesKeys(app.code), setup: net || wires.setup().length ? wires.values() : null }, (part) => { $('bar').value = part; });
-    if (!net) return upStep('done');
+    if (!net) { told(app, { good: true, text: 'It’s on your Playdeck.' }); return upStep('done'); }
     mark('app', 'done', quote(app.name) + ' is on your Playdeck');
     for (;;) {
       let r = { later: true };
@@ -297,9 +296,10 @@ $('choose').onclick = async () => {
       if (!open || !r) return;
       if (r.ok || r.later) {
         mark('data', r.ok ? 'done' : '', r.ok ? 'Your live data arrived' : 'It gets live data when you use it');
+        told(app, { good: true, text: r.ok ? 'It’s on your Playdeck, and your live data arrived there.' : 'It’s on your Playdeck.' });
         live.querySelector('p').textContent = `${app.name} is running now. Hold the knob for a second to see all your apps.`; upStep('live');
       } else {
-        mark('data', 'bad', 'No live data yet'); check.querySelector('p').textContent = r.text; check.querySelector('small').textContent = r.fine || ''; upStep('nodata');
+        told(app, { bad: true, text: r.text, fine: r.fine, lighter: !!r.app }); mark('data', 'bad', 'No live data yet'); check.querySelector('p').textContent = r.text; check.querySelector('small').textContent = r.fine || ''; upStep('nodata');
         check.querySelector('[data-do=wifi]').hidden = !!(r.app || r.page || r.gone); if (r.gone) check.querySelector('.acts').hidden = true;
         if (r.page) closed.then(() => wires.show());
       }
@@ -347,39 +347,98 @@ async function askApp(messages, repair) {
 }
 // Claude looks at four screens of the app it just made and improves the look.
 const lookAt = (messages, shots) => api({ kind: 'app', look: LOOK, screens: PlaydeckPlayer.sheet(shots), messages: [...messages.map(answer), { role: 'user', content: 'The screens, row by row: ' + shots.map((s) => s.when).join('; ') + '.' }] }).then((d) => d.review || '');
-// The theme's list may still have the three steps from before "Polishing the look".
-if ($('steps').children.length === 3) { const li = document.createElement('li'); li.textContent = 'Polishing the look'; $('steps').lastElementChild.before(li); }
+const TROUBLE = {
+  limit: ['You’ve used today’s free tries. Pick a plan to keep going, or come back tomorrow.', 1],
+  no_slices: ['You’re out of credits. Top up with a plan to keep going.', 1],
+  busy: ['Studio Toaster is very busy today. Please try again tomorrow.'],
+  build: ['I tried this three times, and it kept failing its test on the virtual Playdeck. Try again, or ask for a simpler version first.'],
+  no_code: ['This became too big to finish. Ask for a simpler version first, then add things one by one.']
+};
+const STEPS = ['Writing your app', 'Trying every key and the knob', 'Polishing the look', 'Ready on the Playdeck'];
+const log = $('log'), talk = chatView({ log, list: $('list'), on: {
+  open, show: (c, t) => { c.v = t.at; c.name = t.name; c.about = t.text; c.code = t.code; c.saved = ''; if (c.own) chats.keep(); if (c.kind === 'part') showPart(c); else { halt(); load(c); } draw(); },
+  again: () => again(), lighter: () => send('My Playdeck runs out of memory with this app. Make it lighter: fewer screens and fewer things at once, but keep the look.'),
+  remove: (c) => { chats.remove(c); if (chat === c) fresh(); else draw(); }, get login() { return signedIn ? null : () => root.dataset.login; }
+} }), { el, button } = talk;
+const steps = el('ol', { className: 'steps' }), wait = el('p', { className: 'fine' }), progress = el('div', { className: 'us work' }, steps, wait);
 const step = (s) => {
-  const i = ['writing', 'checking', 'polishing', 'ready'].indexOf(s === 'fixing' ? 'writing' : s); $('steps').hidden = false;
-  [...$('steps').children].forEach((li, n) => { li.className = n < i || s === 'ready' ? 'done' : n === i ? 'now' : ''; });
-  $('steps').firstElementChild.textContent = s === 'fixing' ? 'Fixing something we found' : 'Writing your app';
+  const names = working?.kind === 'part' ? ['Writing your add-on', 'Building it', 'Ready'] : STEPS, i = working?.kind === 'part' ? ['writing', 'checking', 'ready'].indexOf(s === 'fixing' ? 'writing' : s) : ['writing', 'checking', 'polishing', 'ready'].indexOf(s === 'fixing' ? 'writing' : s);
+  steps.replaceChildren(...names.map((t, n) => el('li', { className: n < i || s === 'ready' ? 'done' : n === i ? 'now' : '', textContent: !n && s === 'fixing' ? 'Fixing something I found' : t })));
 };
-async function toast(messages, old, repair) {
-  if (busy || !deck) return; lock(true); say($('say'));
-  try {
-    const r = await PlaydeckWorkflow.makeApp({ messages, onStep: step, ask: askApp, look: repair ? undefined : lookAt, repair, probe: wires.probe, check: (code) => PlaydeckPlayer.check(sources, code) });
-    if (r.refused) { $('steps').hidden = true; say($('say'), r.about || 'We can’t make that one. Try another idea.'); return; }
-    step('ready');
-    const a = { id: old?.own ? old.id : 'my-' + Date.now(), own: true, name: r.name, about: r.about, code: r.code, messages: r.messages.slice(-2), saved: '', filled: old?.filled ? { ...old.filled } : undefined };
-    mine = [a, ...mine.filter((m) => m.id !== a.id)].slice(0, 12); put('apps', mine); chips(); open(a, true);
-    return true;
-  } catch (e) { $('steps').hidden = true; trouble($('say'), e); } finally { lock(false); }
+const kinds = el('div', { className: 'kinds' }), starts = el('div', { className: 'chips', id: 'st-starters' });
+const welcome = el('div', { className: 'us hello' }, kinds, el('p'), el('p', { className: 'fine', textContent: 'Or start from one of these:' }), starts);
+function draw(move) {
+  const part = kind === 'part', c = chat, last = c?.talk?.at(-1), extra = [];
+  if (!c) {
+    kinds.replaceChildren(...[['app', 'Playdeck app'], ['part', '3D add-on']].map(([k, t]) => { const b = button(t, () => fresh(k), ''); b.setAttribute('aria-pressed', kind === k); return b; }));
+    welcome.children[1].textContent = part ? 'What should I design? Say what it holds or does, and its size if you know it. You print it yourself.' : 'What should your Playdeck do? One sentence is enough. I make the app, you try it on the right, and then you ask for changes or ask me why something doesn’t work.';
+    starts.replaceChildren(...(part ? PARTS : starters).map((x) => button(x.name, () => open(x), ''))); extra.push(welcome);
+  } else {
+    if (working === c) extra.push(progress);
+    else if (c.own && last?.who === 'you') extra.push(talk.row(c, { who: 'note', text: 'This stopped halfway, maybe because the page was closed.', again: true }));
+    if (flash) extra.push(talk.row(c, flash));
+    if (c.code && !part && c === now && working !== c) extra.push(wires.box);
+  }
+  talk.chat(c && !c.talk ? { ...c, talk: [{ who: 'app', name: c.name, text: c.about, code: c.code }] } : c, extra, move); talk.list(chats.all, chat, working);
+  $('title').textContent = c ? c.name : 'New chat'; $('chats').classList.remove('open'); $('all').setAttribute('aria-expanded', false); $('all').textContent = `Chats${chats.all.length ? ' (' + chats.all.length + ')' : ''}`;
+  $('show-app').hidden = part; $('show-part').hidden = !part; $('result').hidden = !now || (!!c && c !== now); $('part-result').hidden = !part || !c || part3d !== c;
+  $('idea-label').textContent = c ? 'Your message' : part ? 'What should we make?' : 'What should your Playdeck do?';
+  $('idea').placeholder = part ? (c ? 'Make it 10 mm taller' : 'A stand for my headphones, 20 cm tall') : c ? 'Ask for a change, or ask why something doesn’t work' : 'A tea timer with four kinds of tea, one on each key';
+  $('go').textContent = c ? 'Send' : 'Toast it'; $('go').disabled = busy;
 }
-const history = (a) => a.messages || [{ role: 'user', content: 'My idea: ' + a.name + '. ' + a.about }, { role: 'assistant', content: JSON.stringify({ name: a.name, about: a.about, code: a.code }) }];
-const mend = (t) => now && toast([...history(now), { role: 'user', content: `The app works, but its live data does not. ${t.request} gives the error "${t.error}": ${t.detail}\nFix that and return the complete app.` }], now, true);
-$('ask').onsubmit = async (e) => { e.preventDefault(); const t = $('idea').value.trim(); if (t && await toast([{ role: 'user', content: 'My idea: ' + t }])) { $('idea').value = ''; put('draft', ''); } };
-$('change').onsubmit = async (e) => {
-  e.preventDefault(); const t = $('tweak').value.trim(); if (!t || !now) return;
-  if (await toast([...history(now), { role: 'user', content: 'Change this: ' + t }], now)) $('tweak').value = '';
-};
-$('idea').value = get('draft', ''); $('idea').oninput = () => put('draft', $('idea').value);
+// ---- one message: Claude writes, checks and polishes a version, or answers ----
+const QUESTION = /\?\s*$|^\s*(why|how|what|where|when|who|can you explain|does|is|are|waarom|hoe|wat|waar|wanneer|werkt|kan|pourquoi|comment|quoi|où|est-ce|warum|wie|wo|por qué|cómo|qué)\b|\bd(?=\w*n)\w{2,5}['’]?t\s+(work|connect|load|update|sync|respond)|\bnot\s+(work|connect|show|load|updat|sync)ing|werkt niet|doet het niet|marche pas|fonctionne pas|(funktioniert|geht) nicht|no funciona/i;
+function own() {
+  if (chat?.own) return chat;
+  const from = chat, c = chats.make({ kind, name: from?.name || '', about: from?.about || '', code: from?.code || '', filled: from?.filled ? { ...from.filled } : undefined });
+  if (from) { chats.say(c, { who: 'app', name: from.name, text: from.about, code: from.code }); c.v = c.talk[0].at; if (now === from) load(c); }
+  return (chat = c);
+}
+async function send(words) {
+  words = words.trim(); if (!words || busy || (kind === 'app' && !deck)) return false;
+  halt(); const c = own(); c.name ||= title(words); chats.say(c, { who: 'you', text: words });
+  return work(c, { words });
+}
+// The same words once more, after a problem.
+function again() { const you = chat?.talk.findLast((t) => t.who === 'you'); if (!you || busy) return; chat.talk = chat.talk.filter((t) => t !== you && !(t.who === 'note' && t.again)); chats.say(chat, { who: 'you', text: you.text }); return work(chat, { words: you.text }); }
+const fix = (note, words) => { if (busy) return; const c = own(); chats.say(c, { who: 'note', text: note }); return work(c, { words, repair: true }); };
+const mend = (t) => fix('The live data didn’t fit the app, so it gets repaired.', `The app works, but its live data does not. ${t.request} gives the error "${t.error}": ${t.detail}\nFix that and return the complete app.`);
+async function work(c, o) {
+  if (c.kind === 'app' && c.code && !o.repair) {
+    const known = c === now ? wires.report() : ''; o.ask = QUESTION.test(o.words);
+    o.words = `${o.words}\n\n${known ? 'What the page knows right now:\n' + known + '\n\n' : ''}If this asks for a change, return the complete app. If it is only a question, or if the cause is not in the app, answer the person in at most 280 characters and without code: what is wrong and what to do.`;
+  } else if (c.kind === 'part' && c.code) o.words = 'Change this: ' + o.words;
+  working = c; busy = true; flash = null; step('writing'); wait.textContent = c.kind === 'part' ? 'This takes about a minute.' : 'This takes one to two minutes.'; draw(true);
+  try { await (c.kind === 'part' ? makePart(c, o) : makeApp(c, o)); return true; }
+  catch (e) { const t = TROUBLE[e.code] || ['Something went wrong on our side. Please try again.']; chats.say(c, { who: 'note', bad: true, text: t[0], plans: !!t[1], again: true }); return false; }
+  finally { working = null; busy = false; draw(chat === c); }
+}
+async function makeApp(c, o) {
+  let shots;
+  const ask = async (m, repairing) => {
+    // A question about an app costs no try as long as there are free repairs left.
+    if (!o.ask || repairing) return askApp(m, repairing);
+    try { return await askApp(m, true); } catch (e) { if (e.code !== 'limit') throw e; return askApp(m, false); }
+  };
+  const r = await PlaydeckWorkflow.makeApp({ messages: history(c, o.words, (v) => ({ role: 'assistant', content: JSON.stringify({ name: v.name, about: v.text, code: v.code }) })), onStep: step, ask, look: o.repair ? undefined : lookAt, repair: o.repair, probe: wires.probe, check: async (code) => { const k = await PlaydeckPlayer.check(sources, code); if (k.ok && k.shots?.length) shots = k.shots; return k; } });
+  if (r.refused) return chats.say(c, { who: 'us', text: r.about || 'I can’t make that one. Try another idea.' });
+  step('ready'); keepVersion(c, r, shots && small(shots[0])); if (chat === c) load(c); else c.unread = true;
+}
+function keepVersion(c, r, shot) { Object.assign(c, { name: r.name, about: r.about, code: r.code, saved: '' }); c.v = chats.say(c, { who: 'app', name: r.name, text: r.about, code: r.code, shot }).at; chats.keep(); }
+const small = (s) => { const a = document.createElement('canvas'), b = document.createElement('canvas'); a.width = 320; a.height = 240; b.width = 160; b.height = 120; a.getContext('2d').putImageData(new ImageData(s.pixels, 320, 240), 0, 0); const x = b.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(a, 0, 0, 160, 120); return b.toDataURL('image/webp', .8); };
+$('ask').onsubmit = (e) => { e.preventDefault(); const t = $('idea').value; if (busy || !t.trim() || (kind === 'app' && !deck)) return; $('idea').value = ''; grow(); put('draft', ''); send(t); };
+const grow = () => { const i = $('idea'); i.style.height = 'auto'; i.style.height = Math.min(180, i.scrollHeight) + 'px'; };
+$('idea').value = get('draft', ''); $('idea').oninput = () => { grow(); if (!chat) put('draft', $('idea').value); };
+$('idea').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('ask').requestSubmit(); } };
+$('new').onclick = () => { halt(); fresh(); };
+$('all').onclick = () => { $('chats').style.top = log.parentElement.offsetTop + 'px'; $('all').setAttribute('aria-expanded', $('chats').classList.toggle('open')); };
 
 // ---- idea to part: the API answers with OpenSCAD, this browser builds it ----
 const PARTS = [
-  ['Pen holder', 'A six-sided pen holder, 80 mm tall and 75 mm wide.', 'height=80; width=75; wall=2.4; floor_h=4;\ndifference(){ cylinder(h=height,d=width/cos(30),$fn=6); translate([0,0,floor_h]) cylinder(h=height,d=(width-2*wall)/cos(30),$fn=6); }'],
-  ['Cable clip', 'Holds a 6 mm cable on the edge of a desk. One screw.', 'cable=6; wall=3; w=14; $fn=64;\ndifference(){ union(){ cylinder(h=w,d=cable+2*wall); translate([0,-(cable/2+wall),0]) cube([26,wall,w]); } translate([0,0,-1]) cylinder(h=w+2,d=cable); translate([-1.6,0,-1]) cube([3.2,20,w+2]); translate([18,0,w/2]) rotate([90,0,0]) cylinder(h=30,d=4.2,center=true); }']
-];
-let part = null, view = null;
+  ['pen-holder', 'Pen holder', 'A six-sided pen holder, 80 mm tall and 75 mm wide.', 'height=80; width=75; wall=2.4; floor_h=4;\ndifference(){ cylinder(h=height,d=width/cos(30),$fn=6); translate([0,0,floor_h]) cylinder(h=height,d=(width-2*wall)/cos(30),$fn=6); }'],
+  ['cable-clip', 'Cable clip', 'Holds a 6 mm cable on the edge of a desk. One screw.', 'cable=6; wall=3; w=14; $fn=64;\ndifference(){ union(){ cylinder(h=w,d=cable+2*wall); translate([0,-(cable/2+wall),0]) cube([26,wall,w]); } translate([0,0,-1]) cylinder(h=w+2,d=cable); translate([-1.6,0,-1]) cube([3.2,20,w+2]); translate([18,0,w/2]) rotate([90,0,0]) cylinder(h=30,d=4.2,center=true); }']
+].map(([id, name, about, code]) => ({ id, kind: 'part', name, about, code }));
+let part3d = null, view = null, stl = '';
 async function build(code) {
   const { createOpenSCAD } = await import('https://cdn.jsdelivr.net/npm/openscad-wasm-prebuilt@1.2.0/dist/openscad.js');
   const log = [], scad = await createOpenSCAD({ noInitialRun: true, print: (l) => log.push(l), printErr: (l) => log.push(l) }), inst = scad.getInstance();
@@ -405,32 +464,29 @@ async function show(stl) {
   view.mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xfe5d03, roughness: .55 })); view.s.add(view.mesh);
   const d = g.boundingSphere.radius * 2.6; view.cam.position.set(d * .7, d * .65, d * .85); $('stage-note').hidden = true;
 }
-const scad = (r) => ({ role: 'assistant', content: `${r.about}\n\`\`\`openscad\n${r.code}\n\`\`\`` });
-async function makePart(messages, ready) {
-  if (busy) return; lock(true); say($('part-say'), 'Building your add-on…');
-  try {
-    let r = ready, out;
-    for (let i = 0; i < 2; i++) {
-      if (!ready) { say($('part-say'), i ? 'Fixing something we found…' : 'Writing your add-on…'); const d = await api({ repair: i > 0, messages }); r = { name: 'Your add-on', about: d.summary, code: d.code }; say($('part-say'), 'Building your add-on…'); }
-      await new Promise((d) => setTimeout(d, 30));
-      out = await build(r.code); if (out.stl || ready || i) break;
-      messages = [...messages, scad(r), { role: 'user', content: 'OpenSCAD could not build that model. Errors:\n' + out.log.slice(-1500) + '\nPlease fix the code and return the complete model.' }];
-    }
-    if (!out.stl) throw Object.assign(new Error('build'), { code: 'build' });
-    await show(out.stl); part = { ...r, stl: out.stl, messages: [...messages, scad(r)].slice(-10) }; if (part.messages[0].role !== 'user') part.messages.shift();
-    $('part-result').hidden = false; $('part-name').textContent = r.name; $('part-about').textContent = r.about; say($('part-say')); return true;
-  } catch (e) { trouble($('part-say'), e); } finally { lock(false); }
+const scad = (v) => ({ role: 'assistant', content: `${v.text}\n\`\`\`openscad\n${v.code}\n\`\`\`` });
+async function makePart(c, o) {
+  let messages = history(c, o.words, scad), r, out;
+  for (let i = 0; i < 2; i++) {
+    step(i ? 'fixing' : 'writing'); const d = await api({ repair: i > 0, messages }); r = { name: c.code ? c.name : title(c.talk[0].text, 24), about: d.summary, code: d.code };
+    step('checking'); await new Promise((d) => setTimeout(d, 30));
+    out = await build(r.code); if (out.stl || i) break;
+    messages = [...messages, scad({ text: r.about, code: r.code }), { role: 'user', content: 'OpenSCAD could not build that model. Errors:\n' + out.log.slice(-1500) + '\nPlease fix the code and return the complete model.' }];
+  }
+  if (!out.stl) throw Object.assign(new Error('build'), { code: 'build' });
+  step('ready'); keepVersion(c, r); if (chat === c) await showPart(c, out.stl); else c.unread = true;
 }
-$('parts').replaceChildren(...PARTS.map(([name, about, code]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.onclick = () => makePart([{ role: 'user', content: name + '. ' + about }], { name, about, code }); return b; }));
-$('part-ask').onsubmit = (e) => { e.preventDefault(); const t = $('part').value.trim(); if (t) makePart([{ role: 'user', content: t }]); };
-$('part-change').onsubmit = async (e) => { e.preventDefault(); const t = $('part-tweak').value.trim(); if (t && part && await makePart([...part.messages, { role: 'user', content: 'Change this: ' + t }])) $('part-tweak').value = ''; };
+async function showPart(c, ready) {
+  const code = c.code; part3d = null; $('stage-note').hidden = false; $('stage-note').textContent = 'Building your add-on…';
+  try { const got = ready || (await build(code)).stl; if (!got) throw new Error('nothing'); if (chat !== c || c.code !== code) return; await show(got); stl = got; part3d = c; $('part-name').textContent = c.name; view.r.render(view.s, view.cam); if (c.own) picture(c, view.r.domElement); draw(); }
+  catch { if (chat === c) $('stage-note').textContent = 'The 3D view didn’t load. Reload the page to try again.'; }
+}
 $('stl').onclick = () => {
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([part.stl], { type: 'model/stl' }));
-  a.download = part.name.toLowerCase().replace(/ +/g, '-') + '.stl'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([stl], { type: 'model/stl' }));
+  a.download = part3d.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.stl'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 };
-
-const tab = (which) => { for (const t of ['app', 'part']) { $('tab-' + t).setAttribute('aria-selected', t === which); $('make-' + t).hidden = t !== which; } };
-$('tab-app').onclick = () => tab('app'); $('tab-part').onclick = () => tab('part'); if (location.hash === '#part') tab('part');
+if (location.hash === '#part') kind = 'part';
+draw(true); grow();
 
 headers({}).then((h) => fetch(API + '/quota', { headers: h })).then((r) => r.json()).then(quota).catch(() => { /* a nicety */ });
 try {
@@ -439,8 +495,8 @@ try {
   sources = [acorn, fonts, icons, net, runtime, check];
   deck = new PlaydeckPlayer($('screen'), { sources: [fonts, icons, net, runtime], onEvent: events });
   starters = EXAMPLES.map(([id, name, about], i) => ({ id, name, about, code: codes[i] }));
-  $('starters').replaceChildren(...starters.map(chip)); chips();
   demoApps.replaceChildren(...DEMOS.map((_, i) => { const b = document.createElement('button'); b.type = 'button'; b.append(document.createElement('i'), starters[i].name); b.setAttribute('aria-pressed', false); b.onclick = () => play(i); return b; }));
-  if (still) { open(starters[0]); tell('Press play to see three apps.'); } else play(0);
+  if (still) { load(starters[0]); tell('Press play to see three apps.'); } else play(0);
+  draw(true);
   goes(); requestAnimationFrame(run);
-} catch { say($('say'), 'The virtual Playdeck didn’t load. Reload the page to try again.'); }
+} catch { log.append(talk.row({}, { who: 'note', bad: true, text: 'The virtual Playdeck didn’t load. Reload the page to try again.' })); }

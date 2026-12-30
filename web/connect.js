@@ -21,12 +21,12 @@ const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); 
 export const usesNet = (code) => /\bnet\s*\.\s*(get|send)\b/.test(code);
 export const websites = (code) => [...new Set([...code.matchAll(/https:\/\/([a-z0-9.-]+\.[a-z]{2,})/gi)].map((m) => m[1].toLowerCase()))];
 
-export function connect({ live, spot, reload, repair }) {
+export function connect({ live, reload, repair }) {
   live = (live || '').replace(/\/$/, '');
   const post = async (path, body) => { const r = await fetch(live + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.error || 'failed'), { code: d.error }); return d; };
   const box = el('section', { className: 'connect', hidden: true }), title = el('h3'), note = el('p', { className: 'connect-note' }), list = el('ol'), again = el('button', { type: 'button', className: 'btn line', hidden: true, textContent: 'Try again' }), fix = el('button', { type: 'button', className: 'btn line', hidden: true, textContent: 'Repair the app' });
   let quiet = false, calm; // no request a few seconds after the start: this app only asks after a press
-  note.setAttribute('role', 'status'); box.append(title, note, list, el('div', { className: 'again' }, again, fix)); spot.after(box);
+  note.setAttribute('role', 'status'); box.append(title, note, list, el('div', { className: 'again' }, again, fix)); 
   let app = null, setup = [], open = null, working = false, asked = false, services = null, troubles = new Map(), tried = {};
   const known = load('known', {}), filled = () => (app.filled ??= app.own ? {} : load('filled-' + app.id, {}));
   // How the app reads a link: as a calendar, as a feed, or something of its own.
@@ -179,6 +179,11 @@ export function connect({ live, spot, reload, repair }) {
       return wrong.filter(Boolean).join('\n').slice(0, 2500);
     },
     async pass() { const p = load('pass', null); if (p?.zone === zone && p.live === live) return p.deck; const d = await post('/deck', { zone }); keep('pass', { deck: d.deck, zone, live }); return d.deck; },
-    address: live
+    // What Claude has to know when the person asks why something doesn't work.
+    report: () => !app ? '' : [
+      ...setup.map((s) => { const v = filled()[s.id], t = tried[s.id]; return `- "${s.label}": ` + (v === undefined ? 'the person has not filled this in yet' : refused(s) ? 'does not work. ' + wrong(s, t) : secret(s) && t?.ok ? 'connected, works' : 'filled in'); }),
+      ...[...troubles.values()].map((t) => `- Request ${t.request.split('?')[0]}: error "${t.error}" ${t.detail}`), ...(working && !troubles.size ? ['- Live data arrives in the preview on the page'] : [])
+    ].join('\n').slice(0, 1500),
+    box, address: live
   };
 }
