@@ -170,15 +170,19 @@ async function askApp(messages, repair) {
   const d = await api({ kind: 'app', repair, messages: messages.map(answer) }), cut = d.summary.indexOf('|');
   return d.code ? { name: cut > 0 ? d.summary.slice(0, cut) : 'My app', about: d.summary.slice(cut + 1).trim(), code: d.code } : { name: '', about: d.summary, code: '' };
 }
+// Claude looks at four screens of the app it just made and improves the look.
+const lookAt = (messages, shots) => api({ kind: 'app', screens: PlaydeckPlayer.sheet(shots), messages: [...messages.map(answer), { role: 'user', content: 'The screens, row by row: ' + shots.map((s) => s.when).join('; ') + '.' }] }).then((d) => d.review || '');
+// The theme's list may still have the three steps from before "Polishing the look".
+if ($('steps').children.length === 3) { const li = document.createElement('li'); li.textContent = 'Polishing the look'; $('steps').lastElementChild.before(li); }
 const step = (s) => {
-  const i = ['writing', 'checking', 'ready'].indexOf(s === 'fixing' ? 'writing' : s); $('steps').hidden = false;
+  const i = ['writing', 'checking', 'polishing', 'ready'].indexOf(s === 'fixing' ? 'writing' : s); $('steps').hidden = false;
   [...$('steps').children].forEach((li, n) => { li.className = n < i || s === 'ready' ? 'done' : n === i ? 'now' : ''; });
   $('steps').firstElementChild.textContent = s === 'fixing' ? 'Fixing something we found' : 'Writing your app';
 };
 async function toast(messages, old) {
   if (busy || !deck) return; lock(true); say($('say'));
   try {
-    const r = await PlaydeckWorkflow.makeApp({ messages, onStep: step, ask: askApp, check: (code) => PlaydeckPlayer.check(sources, code) });
+    const r = await PlaydeckWorkflow.makeApp({ messages, onStep: step, ask: askApp, look: lookAt, check: (code) => PlaydeckPlayer.check(sources, code) });
     if (r.refused) { $('steps').hidden = true; say($('say'), r.about || 'We can’t make that one. Try another idea.'); return; }
     step('ready');
     const a = { id: old?.own ? old.id : 'my-' + Date.now(), own: true, name: r.name, about: r.about, code: r.code, messages: r.messages.slice(-2), saved: '' };
@@ -255,9 +259,9 @@ $('tab-app').onclick = () => tab('app'); $('tab-part').onclick = () => tab('part
 headers({}).then((h) => fetch(API + '/quota', { headers: h })).then((r) => r.json()).then(quota).catch(() => { /* a nicety */ });
 try {
   const at = (p) => new URL(p, BASE).href;
-  const [acorn, fonts, runtime, check, , , ...codes] = await Promise.all([text(ACORN), ...['runtime/fonts.js', 'runtime/runtime.js', 'workflow/check.js'].map((p) => text(at(p))), script(at('runtime/player.js')), script(at('workflow/generate.js')), ...EXAMPLES.map((e) => text(at(`examples/${e[0]}.js`)))]);
-  sources = [acorn, fonts, runtime, check];
-  deck = new PlaydeckPlayer($('screen'), { sources: [fonts, runtime], onEvent: events });
+  const [acorn, fonts, icons, runtime, check, , , ...codes] = await Promise.all([text(ACORN), ...['runtime/fonts.js', 'runtime/icons.js', 'runtime/runtime.js', 'workflow/check.js'].map((p) => text(at(p))), script(at('runtime/player.js')), script(at('workflow/generate.js')), ...EXAMPLES.map((e) => text(at(`examples/${e[0]}.js`)))]);
+  sources = [acorn, fonts, icons, runtime, check];
+  deck = new PlaydeckPlayer($('screen'), { sources: [fonts, icons, runtime], onEvent: events });
   const starters = EXAMPLES.map(([id, name, about], i) => ({ id, name, about, code: codes[i] }));
   $('starters').replaceChildren(...starters.map(chip)); chips(); open(starters[0]);
 } catch { say($('say'), 'The virtual Playdeck didn’t load. Reload the page to try again.'); }

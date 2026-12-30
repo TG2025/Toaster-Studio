@@ -315,7 +315,8 @@
       key: function (n, down) { call(down ? 'key' : 'keyUp', [n], true); },
       turn: function (d) { call('turn', [d], true); },
       press: function () { call('press', [], true); },
-      frame: function (ms) { now += ms; call('tick', [ms]); call('draw'); return buf; }
+      // blind: time goes by, nothing is drawn (to skip ahead in a check).
+      frame: function (ms, blind) { now += ms; call('tick', [ms]); if (!blind) call('draw'); return buf; }
     };
   }
   function picture(buf, pal, out) {

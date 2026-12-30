@@ -81,16 +81,18 @@ Icons: alarm, alien, apple, baby, ball, balloon, barbell, battery, bed, beer, be
 
 ## Make it beautiful
 
-People decide in one look whether they want this on their desk. It has to look like an app from a phone they love, not like a test screen. Before you write code, choose the look: the one thing that is biggest, one background, one accent color that suits the subject, and what moves.
+People decide in one look whether they want this on their desk. It has to look like an app from a phone they love, not like a test screen. Before you write code, choose the look: the one thing that is biggest, one background, one accent color that suits the subject, and what moves. When the idea is about a thing, such as a glass of water, dice, a plant, a pet or a planet, draw that thing itself, large and alive: it is what they will show their friends.
 
 **Layout**
 - One screen, one main thing: a number at 56 to 96, a ring, a scene or four tiles. At most three text sizes and five words in one line.
 - 12 to 16 pixels of space at the edges and between things. Nothing touches or overlaps by accident. Center with `'middle'`, and check with the table above that text fits.
-- Fill the screen without crowding it. What the person can find out by pressing needs no explanation. At most one short hint, gray, size 14 or 18, only while nothing runs.
+- Fill the screen without crowding it. When there is nothing to list yet, the main thing gets the room; no lonely icon in an empty half.
+- A message or a value that changes takes over the whole screen or its own tile for a second. Nothing floats over tiles or words.
+- What the person can find out by pressing needs no explanation. At most one short hint, gray, size 14 or 18, only while nothing runs.
 - No title screens, no app name on the screen, no ALL CAPS, no key numbers, no "Press key 1 for".
 
 **Color**
-- Black or a very dark tint of the accent as background, `'dark'` for cards with radius 18 to 22, white for what matters, gray for the rest.
+- Black or a very dark, cool background such as `'#070b18'`, or a `screen.fade` from a deep color to a darker one behind pictures and games. No brown or olive tints. Use `'dark'` for cards with radius 18 to 22, white for what matters, gray for the rest.
 - The accent goes on the icon, the ring or the number. Never four bright blocks next to each other: on a grid of tiles the cards stay dark and only the icons have color. A pressed or active tile fills with its color.
 - The quiet part of a ring or bar is `screen.mix('black', accent, 0.22)`.
 

@@ -61,6 +61,20 @@
       w.postMessage({ type: 'check', code: code });
     });
   };
+  // One picture (PNG, base64) of up to four screens from the check, two by two and twice as large, for Claude to look at.
+  PlaydeckPlayer.sheet = function (shots) {
+    var small = document.createElement('canvas'), all = document.createElement('canvas'), rows = shots.length > 2 ? 2 : 1;
+    small.width = 320; small.height = 240;
+    for (var scale = 2; scale; scale--) {
+      var w = 320 * scale, h = 240 * scale, gap = 4 * scale;
+      all.width = (shots.length > 1 ? 2 : 1) * (w + gap) - gap; all.height = rows * (h + gap) - gap;
+      var ctx = all.getContext('2d'); ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, all.width, all.height); ctx.imageSmoothingEnabled = false;
+      shots.forEach(function (s, i) { small.getContext('2d').putImageData(new ImageData(s.pixels, 320, 240), 0, 0); ctx.drawImage(small, (i % 2) * (w + gap), (i >> 1) * (h + gap), w, h); });
+      var png = all.toDataURL('image/png').split(',')[1];
+      if (png.length < 400000) return png;
+    }
+    return '';
+  };
   PlaydeckPlayer.prototype = {
     load: function (code, saved, keysAllowed) {
       var me = this;
