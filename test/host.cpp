@@ -42,13 +42,13 @@ int main(int argc, char** argv) {
     sscanf(line.c_str(), "%15s %d %d", what, &a, &b);
     if (!strcmp(what, "frame")) {
       ok = e.frame(a);
-      if (answers.size()) for (int id : host.asked) ok = ok && e.reply(id, answers[id].c_str());
+      if (answers.size()) for (int id : host.asked) ok = ok && e.reply(id, strdup(answers[id].c_str()));
       host.asked.clear();
     }
     else if (!strcmp(what, "key")) ok = e.key(a, b);
     else if (!strcmp(what, "turn")) ok = e.turn(a);
     else if (!strcmp(what, "press")) ok = e.press();
-    else if (!strcmp(what, "reply")) ok = e.reply(a, strchr(line.c_str() + 6, ' ') + 1);
+    else if (!strcmp(what, "reply")) ok = e.reply(a, strdup(strchr(line.c_str() + 6, ' ') + 1));
     else if (!strcmp(what, "shot")) for (uint8_t v : screen) fwrite(&e.palette()[v], 2, 1, stdout);
   }
   if (!ok) fprintf(stderr, "error line %d: %s\n", e.errorLine(), e.error());

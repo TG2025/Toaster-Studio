@@ -159,13 +159,13 @@ bool liveSend(int id, const char* request) {
   return false;
 }
 
-bool liveNext(int& id, String& answer) {
+char* liveNext(int& id) {
   Item i;
   while (answers && xQueueReceive(answers, &i, 0) == pdTRUE) {
-    bool mine = i.round == roundNow;
-    if (mine) { id = i.id; answer = i.text; waiting = waiting - 1; }
-    free(i.text);
-    if (mine) return true;
+    if (i.round != roundNow) { free(i.text); continue; }
+    id = i.id;
+    waiting = waiting - 1;
+    return i.text;
   }
-  return false;
+  return nullptr;
 }

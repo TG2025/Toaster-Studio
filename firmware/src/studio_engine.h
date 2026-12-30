@@ -42,7 +42,7 @@ class StudioEngine {
   bool turn(int d);
   bool press();
   bool frame(uint32_t ms);  // tick, then draw into the screen buffer. false: the app stopped, see error()
-  bool reply(int id, const char* json);  // {"data":...} or {"error":"..."}. false: the app stopped
+  bool reply(int id, char* json);  // {"data":...} or {"error":"..."}, freed here. false: the app stopped
   const uint16_t* palette() const;  // 256 colors, RGB565
   const char* error() const { return error_; }
   int errorLine() const { return line_; }
@@ -55,7 +55,7 @@ class StudioEngine {
  private:
   bool call(const char* name, int argc, const int* args, bool input);
   void fail();
-  bool netCall(const char* name, int id, const char* json);
+  bool netCall(const char* name, int id, char* json);
   StudioHost& host_;
   uint8_t* buf_;
   void* ctx_ = nullptr;

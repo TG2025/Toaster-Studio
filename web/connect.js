@@ -32,7 +32,12 @@ export function connect({ live, reload, repair }) {
   // How the app reads a link: as a calendar, as a feed, or something of its own.
   const reads = (s) => (app.code.match(new RegExp('net\\s*\\.\\s*get\\(\\s*[\'"]\\{' + s.id + '\\}[\'"]\\s*,\\s*\\{(?:(?!net\\s*\\.)[^]){0,400}?\\bas\\s*:\\s*[\'"](calendar|feed)[\'"]')) || [])[1];
   const google = (s) => s.type === 'link' && reads(s) === 'calendar' && (/(^|\.)google\.com$/.test(hostOf(s.url)) || /google/i.test(s.label));
-  const same = (s) => s.type === 'key' ? 'key:' + s.host : s.type === 'account' ? 'account:' + s.service : s.type === 'place' ? 'place' : google(s) && setup.filter(google).length === 1 ? 'link:google-calendar' : '';
+  const same = (s) => s.type === 'key' ? 'key:' + s.host : s.type === 'account' ? 'account:' + s.service : s.type === 'place' ? (setup.filter((x) => x.type === 'place').length === 1 ? 'place' : '') : google(s) && setup.filter(google).length === 1 ? 'link:google-calendar' : '';
+  // The place an app starts with, when it asks for several: setup.get('first', { name: 'Tokyo', lat: 35.68, lon: 139.69 }).
+  const startsIn = (s) => {
+    const p = s.start && typeof s.start === 'object' ? s.start : (app.code.match(new RegExp('setup\\s*\\.\\s*get\\(\\s*[\'"]' + s.id + '[\'"]\\s*,\\s*\\{\\s*name\\s*:\\s*([\'"])(?<name>.{1,60}?)\\1\\s*,\\s*lat\\s*:\\s*(?<lat>-?[\\d.]+)\\s*,\\s*lon\\s*:\\s*(?<lon>-?[\\d.]+)')) || {}).groups;
+    return p && p.name && Number.isFinite(+p.lat) && Number.isFinite(+p.lon) ? { name: String(p.name).slice(0, 60), lat: +p.lat, lon: +p.lon } : undefined;
+  };
   // The accounts someone can sign in to instead of pasting a calendar link.
   const signins = (s) => s.type !== 'link' || reads(s) !== 'calendar' ? [] : (services || []).filter((x) => google(s) ? x.id === 'google-calendar' : /outlook|office|live\.com/.test(hostOf(s.url)) ? x.id === 'outlook' : ['google-calendar', 'outlook'].includes(x.id));
   const secret = (s) => ['key', 'link', 'account'].includes(s.type);
@@ -157,6 +162,11 @@ export function connect({ live, reload, repair }) {
     // The app has loaded and says what it needs. Something connected for another app is used again.
     ready(needs) {
       const first = !app.setup; setup = app.setup = needs || []; let used = false;
+      const towns = setup.filter((s) => s.type === 'place'), starts = towns.map(startsIn);
+      if (towns.length > 1 && starts.every(Boolean)) {
+        const mine = towns.map((s) => filled()[s.id]?.name), all = mine[0] && mine.every((n) => n === mine[0]); // this page used to fill in the same town everywhere
+        towns.forEach((s, i) => { if (all || filled()[s.id] === undefined) { filled()[s.id] = starts[i]; used = true; } });
+      }
       for (const s of setup) if (filled()[s.id] === undefined && known[same(s)] !== undefined) { filled()[s.id] = known[same(s)]; used = true; }
       if (setup.some((s) => s.type === 'account' || s.type === 'link' && reads(s) === 'calendar') && live && !services) fetch(live + '/services').then((r) => r.json()).then((d) => { services = d.services; draw(); }).catch(() => {});
       draw(); if (used || (first && setup.some((s) => filled()[s.id] !== undefined))) save();
@@ -178,7 +188,7 @@ export function connect({ live, reload, repair }) {
       const wrong = await Promise.all(requests.slice(0, 4).map(async (r) => { const q = JSON.parse(r); if (q.m !== 'GET') return ''; try { const d = await post('/get', { ...q, zone }); return d.error && d.detail && d.error !== 'offline' ? `net.get ${q.u} gives the error "${d.error}": ${d.detail}${['busy', 'key'].includes(d.error) ? ' This website refuses our shared server. Use another source.' : ''}` : ''; } catch { return ''; } }));
       return wrong.filter(Boolean).join('\n').slice(0, 2500);
     },
-    async pass() { const p = load('pass', null); if (p?.zone === zone && p.live === live) return p.deck; const d = await post('/deck', { zone }); keep('pass', { deck: d.deck, zone, live }); return d.deck; },
+    async pass() { const p = load('pass', null); if (p?.zone === zone && p.live === live && p.line) return p; const d = await post('/deck', { zone }), n = { deck: d.deck, line: d.line, zone, live }; keep('pass', n); return n; },
     // What Claude has to know when the person asks why something doesn't work.
     report: () => !app ? '' : [
       ...setup.map((s) => { const v = filled()[s.id], t = tried[s.id]; return `- "${s.label}": ` + (v === undefined ? 'the person has not filled this in yet' : refused(s) ? 'does not work. ' + wrong(s, t) : secret(s) && t?.ok ? 'connected, works' : 'filled in'); }),

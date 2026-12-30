@@ -248,10 +248,10 @@ async function arrived(usb, said, closed) {
   while (open && Date.now() < end) {
     for (; from < said.length; from++) {
       const [what, , how, free, least] = said[from].split(' ');
-      if (what === '@stopped') return { text: 'The app stopped: ' + said[from].split(' ').slice(2).join(' '), app: true };
+      if (what === '@stopped') return { text: 'The app stopped: ' + (said[from].split(' ').slice(2).join(' ') || 'this app needs more memory than a Playdeck has.'), app: true, fine: last ? `For support: stopped ${last.free} ${last.least}` : '' };
       if (what !== '@data') continue;
-      if (how === 'ok') return { ok: true };
-      last = { how, free, least }; if (how === 'offline') offline++;
+      last = { how, free, least }; if (how === 'ok') return { ok: true, fine: `For support: ok ${free} ${least}` };
+      if (how === 'offline') offline++;
       if (!['offline', 'busy'].includes(how) || offline > 3) { offline = 9; break; }
     }
     if (offline === 9 || (last && !['offline', 'busy'].includes(last.how))) break;
@@ -263,6 +263,7 @@ async function arrived(usb, said, closed) {
   if (last?.how === 'key') return { text: 'One of your accounts or links doesn’t work anymore. Check it on this page.', fine, page: true };
   if (last?.how === 'setup') return { text: 'Your Playdeck misses a step of this app. Finish the steps on this page, then upload it again.', fine, page: true };
   if (last?.how === 'busy') return { text: 'The website is busy. Your Playdeck keeps trying by itself.', fine };
+  if (last && (last.how === 'memory' || (last.how === 'failed' && +last.least < 6000))) return { text: 'Your Playdeck is online, but this app leaves too little memory to get live data. Make the app lighter, and your data will fit.', fine, app: true };
   if (last && last.how !== 'offline') return { text: 'The website answered, but not with what this app needs. Try the app on this page first.', fine };
   const s = await usb.online(6000).catch(() => ({ state: 'failed', name: '' }));
   if (s.state !== 'ok') return { text: `Your Playdeck lost ${s.name ? quote(s.name) : 'Wi-Fi'}. Move it closer to your router, or pick another network.`, fine };
@@ -281,7 +282,7 @@ $('choose').onclick = async () => {
     trail.dataset.up = net ? 'busy wifi check nodata live' : 'none';
     if (net) {
       mark('usb', 'done', 'Playdeck found'); mark('wifi', 'now', 'Connecting to Wi-Fi'); mark('app', '', 'Send ' + quote(app.name)); mark('data', '', 'Get your live data'); $('bar').removeAttribute('value'); upStep('busy');
-      await usb.menu(); await usb.live(wires.address, await wires.pass());
+      await usb.menu(); const p = await wires.pass(); await usb.live(wires.address, p.deck, p.line);
       const s = await usb.online(15000); if (!open) return;
       if (s.state === 'ok') mark('wifi', 'done', 'On Wi-Fi ' + quote(s.name)); else if (!(await pickWifi(usb, s))) return;
       mark('app', 'now', 'Sending ' + quote(app.name)); usb.onLine = (l) => said.push(l);
@@ -296,7 +297,7 @@ $('choose').onclick = async () => {
       if (!open || !r) return;
       if (r.ok || r.later) {
         mark('data', r.ok ? 'done' : '', r.ok ? 'Your live data arrived' : 'It gets live data when you use it');
-        told(app, { good: true, text: r.ok ? 'It’s on your Playdeck, and your live data arrived there.' : 'It’s on your Playdeck.' });
+        told(app, { good: true, text: r.ok ? 'It’s on your Playdeck, and your live data arrived there.' : 'It’s on your Playdeck.', fine: /beta/.test(usb.version) ? r.fine : '' });
         live.querySelector('p').textContent = `${app.name} is running now. Hold the knob for a second to see all your apps.`; upStep('live');
       } else {
         told(app, { bad: true, text: r.text, fine: r.fine, lighter: !!r.app }); mark('data', 'bad', 'No live data yet'); check.querySelector('p').textContent = r.text; check.querySelector('small').textContent = r.fine || ''; upStep('nodata');

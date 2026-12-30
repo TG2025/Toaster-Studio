@@ -76,7 +76,7 @@
         if (!j) return;
         j.busy = false;
         if (j.every) j.due = now() + (a.error === 'offline' ? 8000 : a.error && a.error !== 'setup' ? Math.min(j.every, 30000) : j.every); else jobs.splice(i, 1);
-        if (j.fn) { if (a.error) j.fn(null, String(a.error)); else j.fn(JSON.parse(JSON.stringify(a.data)), ''); }
+        if (j.fn) { if (a.error) j.fn(null, String(a.error)); else j.fn(samples ? JSON.parse(JSON.stringify(a.data)) : a.data, ''); }
       }
     };
   };

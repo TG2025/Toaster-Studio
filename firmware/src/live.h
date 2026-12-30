@@ -1,4 +1,4 @@
-// Live data for apps: takes a request from the engine, asks the Live server over https, and hands the answer back.
+// Live data for apps: takes a request from the engine, asks the Live server over the line (wire.h), and hands the answer back.
 // It works in a task of its own, so the screen keeps moving. The server fills in keys and makes answers small.
 #pragma once
 
@@ -9,4 +9,4 @@ void liveSave(const String& url, const String& token, const String& line);  // w
 bool liveKnown();
 void liveOpen(bool wanted);                      // an app starts (true: it uses live data) or stops (false)
 bool liveSend(int id, const char* request);      // false: no room now
-bool liveNext(int& id, String& answer);          // {"data":...} or {"error":"..."}
+char* liveNext(int& id);                         // {"data":...} or {"error":"..."}, to free(). null: nothing new

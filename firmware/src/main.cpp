@@ -418,14 +418,13 @@ void loop() {
     wifiDrop(WIFI_SETUP);
   }
   int answered;
-  String answer;
-  if (mode == APP && liveNext(answered, answer)) {
+  char* answer = mode == APP ? liveNext(answered) : nullptr;
+  if (answer) {
     // For the page: did the data arrive? "@data <number of the request> <ok, the error or memory> <free memory> <least ever free>"
-    int from = answer.indexOf("\"error\":\"");
-    String how = from < 0 || from > 2 ? String("ok") : answer.substring(from + 9, answer.indexOf('"', from + 9));
-    if (from >= 0 && from < 3 && answer.indexOf("\"why\":\"memory\"") > 0) how = "memory";
+    String how = "ok";
+    if (!strncmp(answer, "{\"error\":\"", 10)) how = strstr(answer, "\"why\":\"memory\"") ? String("memory") : String(answer + 10).substring(0, strcspn(answer + 10, "\""));
     if (Serial) Serial.printf("@data %d %s %u %u\n", answered, how.c_str(), (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap());
-    if (!engine.reply(answered, answer.c_str())) stopped();
+    if (!engine.reply(answered, answer)) stopped();
   }
   inputPoll();
   InputEvent e;

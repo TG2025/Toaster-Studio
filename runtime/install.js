@@ -3,9 +3,9 @@
 //   if (!deck.version) ...                           // no Studio on it yet: install the firmware first
 //   await deck.install({ id, name, code, usesKeys }, function (part) {});
 //   await deck.close();
-// For live data, before install(): deck.live(address, pass), deck.networks(), deck.wifi(name, password), deck.online(), and
+// For live data, before install(): deck.live(address, pass, line), deck.networks(), deck.wifi(name, password), deck.online(), and
 // install({ ..., setup: {...} }) with what the person filled in. After it, deck.onLine gets what the Playdeck says by itself:
-// "@data <number> <ok or the error> <free memory> <least ever free>" for each answer from the internet, and "@stopped ...".
+// "@data <number> <ok, the error or memory> <free memory> <least ever free>" for each answer from the internet, and "@stopped ...".
 (function (root) {
   function crc32(b) {
     var c = ~0;
@@ -80,7 +80,7 @@
       }
       await this.ask('end', 10000);
     },
-    live: function (address, pass) { return this.ask('live ' + address + ' ' + pass); },
+    live: function (address, pass, line) { return this.ask('live ' + address + ' ' + pass + ' ' + line); },
     collect: async function (command, wait, want) {
       var got = [], before = this.onLine;
       this.onLine = function (s) { if (want.test(s)) got.push(s.split(' ')); };

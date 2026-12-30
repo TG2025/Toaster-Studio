@@ -755,7 +755,7 @@ bool StudioEngine::call(const char* name, int argc, const int* args, bool input)
   return true;
 }
 
-struct NetArgs { const char* name; int id; const char* json; };
+struct NetArgs { const char* name; int id; char* json; };
 static duk_ret_t callNet(duk_context* ctx, void* u) {
   NetArgs* a = (NetArgs*)u;
   duk_push_heap_stash(ctx);
@@ -769,10 +769,14 @@ static duk_ret_t callNet(duk_context* ctx, void* u) {
     duk_del_prop_string(ctx, 0, "refused");
     duk_set_top(ctx, 2);
     duk_push_string(ctx, "done");
-    a->json = "{\"error\":\"busy\"}";
+    duk_push_int(ctx, a->id);
+    duk_push_string(ctx, "{\"error\":\"busy\"}");
+  } else {
+    duk_push_int(ctx, a->id);
+    duk_push_string(ctx, a->json);
+    free(a->json);  // before the answer is unpacked, which takes its room again
+    a->json = nullptr;
   }
-  duk_push_int(ctx, a->id);
-  duk_push_string(ctx, a->json);
   if (duk_safe_call(ctx, decode, nullptr, 1, 1) != DUK_EXEC_SUCCESS || !duk_is_object(ctx, -1)) {
     duk_pop(ctx);
     duk_push_string(ctx, "{\"error\":\"failed\"}");
@@ -781,18 +785,19 @@ static duk_ret_t callNet(duk_context* ctx, void* u) {
   duk_call_prop(ctx, 1, 2);
   return 0;
 }
-bool StudioEngine::netCall(const char* name, int id, const char* json) {
-  if (!ctx_) return false;
+bool StudioEngine::netCall(const char* name, int id, char* json) {
+  if (!ctx_) { free(json); return false; }
   NetArgs a = {name, id, json};
   deadline_ = host_.millis() + STUDIO_CALL_MS;
   timing_ = true;
   int rc = duk_safe_call((duk_context*)ctx_, callNet, &a, 0, 1);
   timing_ = false;
+  free(a.json);
   if (rc != DUK_EXEC_SUCCESS) { fail(); return false; }
   duk_set_top((duk_context*)ctx_, 0);
   return true;
 }
-bool StudioEngine::reply(int id, const char* json) { return netCall("done", id, json); }
+bool StudioEngine::reply(int id, char* json) { return netCall("done", id, json); }
 
 // Keep the message and the line, then drop the app.
 void StudioEngine::fail() {
