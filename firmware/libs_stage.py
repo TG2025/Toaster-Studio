@@ -12,8 +12,9 @@ os.environ["STUDIO_LIBS"] = env["ENV"]["STUDIO_LIBS"] = "1"
 if second:
     env.Append(CPPDEFINES=[("ARDUINO_USB_CDC_ON_BOOT", 1)])
     # The libraries' settings no longer mention TinyUSB, but the ready-made TinyUSB library is still used as it is.
+    # No sound card, so that part of the core stays empty and src/usb_unused.cpp can take the place of the library's.
     numbers = dict(ENABLED=1, CDC_ENABLED=1, CDC_RX_BUFSIZE=64, CDC_TX_BUFSIZE=64, CDC_MAX_PORTS=2, MSC_ENABLED=1, MSC_BUFSIZE=4096,
-                   HID_ENABLED=1, HID_BUFSIZE=64, MIDI_ENABLED=1, MIDI_RX_BUFSIZE=64, MIDI_TX_BUFSIZE=64, AUDIO_ENABLED=1, VIDEO_ENABLED=1,
+                   HID_ENABLED=1, HID_BUFSIZE=64, MIDI_ENABLED=1, MIDI_RX_BUFSIZE=64, MIDI_TX_BUFSIZE=64, AUDIO_ENABLED=0, VIDEO_ENABLED=1,
                    VIDEO_STREAMING_BUFSIZE=64, VIDEO_STREAMING_IFS=1, DFU_RT_ENABLED=1, DFU_ENABLED=1, DFU_BUFSIZE=4096, VENDOR_ENABLED=1,
                    VENDOR_RX_BUFSIZE=64, VENDOR_TX_BUFSIZE=64, NCM_ENABLED=1, DEBUG_LEVEL=0)
     names = dict(CDC="Espressif CDC Device", MSC="Espressif MSC Device", HID="Espressif HID Device", MIDI="Espressif MIDI Device",
