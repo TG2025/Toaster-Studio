@@ -112,6 +112,7 @@ static void stopped() {
 }
 
 static bool wantsClock = false;
+static uint32_t wifiTest = 0;  // the page is trying Wi-Fi, since then
 
 struct Loading { const String &code, &saved, &filled; bool keys, ok; TaskHandle_t who; };
 static void loadTask(void* u) {
@@ -136,13 +137,18 @@ static bool startApp(const String& id) {
   appsSetLast(id);
   mode = APP;
   crashMark = STARTING;
-  String code = appsCode(id), saved = appsMemory(id), filled = appsSetup(id);
-  wantsClock = code.indexOf("clock") >= 0;
   liveOpen(false);
-  if (!loadApp(code, saved, filled, a.keys)) stopped();
-  else Serial.printf("@started %s\n", id.c_str());
+  if (wifiTest) { wifiTest = 0; wifiDrop(WIFI_SETUP); }  // loading needs the memory; Wi-Fi comes back right after
+  bool online;
+  {
+    String code = appsCode(id), saved = appsMemory(id), filled = appsSetup(id);
+    wantsClock = code.indexOf("clock") >= 0;
+    online = code.indexOf("net.") >= 0;
+    if (!loadApp(code, saved, filled, a.keys)) stopped();
+    else Serial.printf("@started %s\n", id.c_str());
+  }  // the text of the app is gone before Wi-Fi starts
   crashMark = 0;
-  if (mode == APP && code.indexOf("net.") >= 0) liveOpen(true);
+  if (mode == APP && online) liveOpen(true);
   return true;
 }
 
@@ -174,6 +180,9 @@ static void drawMenu() {
     text("toastygear.com", 160, 134, &fonts::DejaVu18, ORANGE);
   } else {
     text("Your apps", 12, 8, &fonts::DejaVu18, WHITE, lgfx::top_left);
+    String net = timeWifi();
+    if (net.length() > 18) net = net.substring(0, 16) + "..";
+    text(net.length() ? ("Wi-Fi: " + net).c_str() : "No Wi-Fi yet", 308, 12, &fonts::DejaVu12, GRAY, lgfx::top_right);
     int first = picked < 4 ? 0 : picked - 3;
     for (int i = first; i < (int)list.size() && i < first + 4; i++) {
       int y = 38 + (i - first) * 42;
@@ -226,10 +235,10 @@ static void menuInput(const InputEvent& e) {
 //   mem                                    @mem <free> <least ever free> <largest piece> <stack never used>, then @ok
 //   net                                    @net <none|connecting|ok|failed> <signal> <name>, then @ok. Switches Wi-Fi on for a while
 //   live <address> <pass>                  the Live server and this Playdeck's pass, not base64
+// By itself it says @started, @stopped, @log and, for each answer from the internet, @data.
 // ---------------------------------------------------------------------------
 static AppInfo incoming;
 static bool incomingConf = false;
-static uint32_t wifiTest = 0;
 static uint8_t* incomingCode = nullptr;
 static size_t incomingLen = 0, incomingGot = 0;
 static uint32_t incomingCrc = 0;
@@ -400,7 +409,13 @@ void loop() {
   }
   int answered;
   String answer;
-  if (mode == APP && liveNext(answered, answer) && !engine.reply(answered, answer.c_str())) stopped();
+  if (mode == APP && liveNext(answered, answer)) {
+    // For the page: did the data arrive? "@data <number of the request> <ok or the error> <free memory> <least ever free>"
+    int from = answer.indexOf("\"error\":\"");
+    String how = from < 0 || from > 2 ? String("ok") : answer.substring(from + 9, answer.indexOf('"', from + 9));
+    if (Serial) Serial.printf("@data %d %s %u %u\n", answered, how.c_str(), (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap());
+    if (!engine.reply(answered, answer.c_str())) stopped();
+  }
   inputPoll();
   InputEvent e;
   while (inputNext(e)) {

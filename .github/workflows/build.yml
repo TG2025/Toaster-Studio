@@ -35,6 +35,8 @@ jobs:
         run: |
           NM=$(ls ~/.platformio/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-size)
           $NM -A firmware/.pio/build/studio/firmware.elf | grep -E 'dram|iram'
+          ${NM%size}nm -S --size-sort firmware/.pio/build/studio/firmware.elf | grep -iE ' [bd] ' | tail -30
+          grep -hE 'ESP_WIFI_(IRAM|RX_IRAM|SLP_IRAM|STATIC_RX)|INTO_FLASH' firmware/sdkconfig* || true
           grep -hE 'MBEDTLS_(DYNAMIC|SSL_(IN|OUT|MAX)|ASYM)|TINYUSB_(NCM|MSC)_EN' firmware/sdkconfig* || true
       - uses: actions/upload-artifact@v7
         with:
