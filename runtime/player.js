@@ -1,6 +1,7 @@
 // The virtual Playdeck: runs an app in a locked-down Web Worker and paints its screen on a canvas.
 //   var deck = new PlaydeckPlayer(canvas, { sources: [fontsJs, iconsJs, runtimeJs], onEvent: function (e) {} });
 //   deck.load(code, savedStore); deck.key(1, true); deck.turn(1); deck.press(); deck.stop();
+//   deck.paused = true holds the app still; deck.speed = 600 lets time run that much faster. load() sets both back.
 // Events: {type:'ready',name} {type:'error',message,line} {type:'keys',kind,what} {type:'save',text} {type:'log',text}
 (function (root) {
   // Runs inside the worker, before anything else: no network, no storage, no way to build new code from text.
@@ -37,7 +38,7 @@
           send({ type: 'ready', name: info.name });
         } else if (deck) {
           if (d.type === 'key') deck.key(d.n, d.down); else if (d.type === 'turn') deck.turn(d.d); else if (d.type === 'press') deck.press();
-          else if (d.type === 'frame') { deck.frame(d.ms); var out = deck.picture(); send({ type: 'frame', pixels: out }, [out.buffer]); }
+          else if (d.type === 'frame') { for (var i = 1; i < d.times; i++) deck.frame(d.ms, true); deck.frame(d.ms); var out = deck.picture(); send({ type: 'frame', pixels: out }, [out.buffer]); }
         }
       } catch (e) { fail(e); }
     };
@@ -80,7 +81,7 @@
       var me = this;
       this.stop();
       var w = this.worker = new Worker(this.url);
-      this.waiting = Date.now(); this.last = 0;
+      this.waiting = Date.now(); this.last = 0; this.paused = false; this.speed = 1;
       w.onmessage = function (e) {
         if (w !== me.worker) return;
         me.waiting = 0;
@@ -91,10 +92,11 @@
       w.onerror = function (e) { e.preventDefault(); if (w !== me.worker) return; me.stop(); me.on({ type: 'error', message: e.message, line: 0 }); };
       w.postMessage({ type: 'load', code: code, saved: saved || '', keysAllowed: keysAllowed });
       this.timer = setInterval(function () {
+        if (me.paused) { me.last = 0; return; }
         var t = Date.now();
         if (me.waiting) { if (t - me.waiting > 1500) { me.stop(); me.on({ type: 'error', message: 'The app got stuck and was stopped.', line: 0 }); } return; }
         var ms = me.last ? Math.min(100, t - me.last) : 40; me.last = t; me.waiting = t;
-        w.postMessage({ type: 'frame', ms: ms });
+        w.postMessage({ type: 'frame', ms: ms, times: me.speed });
       }, 40);
     },
     send: function (m) { if (this.worker) this.worker.postMessage(m); },

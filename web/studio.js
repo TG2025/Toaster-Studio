@@ -5,6 +5,9 @@ const BASE = new URL('..', import.meta.url), root = document.querySelector('.tst
 const API = root.dataset.api.replace(/\/$/, ''), ACORN = 'https://cdn.jsdelivr.net/npm/acorn@8.15.0/dist/acorn.js';
 // All made by typing one line on this page.
 const EXAMPLES = [
+  ['launch-checklist', 'Launch checklist', 'Made with one sentence: “A launch checklist for my workday. Each key is one of my four tasks. When all four are done, I press the knob and a rocket takes off.”'],
+  ['meeting-meter', 'Meeting meter', 'Made with one sentence: “A meeting meter that shows what our meeting costs while it runs. The knob sets how many people are in the room.”'],
+  ['record-player', 'Record player', 'Made with one sentence: “A record player for my music. Keys for previous, next, mute and play. The knob is the volume.”'],
   ['egg-timer', 'Egg timer', 'Pick soft, jammy, medium or hard with a key. Turn the knob to add time, press it to pause.'],
   ['melty', 'Melty', 'A slice of toast that likes company. The keys give butter, jam, a dance and a nap. Turn the knob to toast, press it for a cuddle.'],
   ['planet-guard', 'Planet guard', 'Turn the knob to swing the shield and stop the meteors. Eight blocks charge a shockwave: press the knob to let it go.'],
@@ -12,6 +15,16 @@ const EXAMPLES = [
   ['zoom-buttons', 'Zoom buttons', 'Microphone, camera, raise hand and chat on the keys, volume on the knob. Press the knob to choose Mac or Windows.'],
   ['glow-clock', 'Glow clock', 'Turn the knob for another clock, press it for 12 or 24 hours. The bottom right key changes the color.'],
   ['water-glass', 'Water glass', 'One key adds a glass, one adds two. The bottom keys take one back and show your week. Press the knob to set your goal.']];
+
+// The first three play by themselves on the display. A step: [words under the Playdeck, what happens, how long to watch].
+// k1 to k4 is a key, turn is one click of the knob, press is the knob, x600 lets time run 600 times faster for that step.
+const DEMOS = [
+  [['Four tasks for today, one on each key.', '', 2200], ['Done? Press its key.', 'k1', 1000], ['', 'k2', 800], ['', 'k4', 800], ['', 'k3', 1600],
+    ['All four done. Press the knob.', '', 1500], ['', 'press', 2600], ['Lift-off!', '', 6200]],
+  [['What does a meeting cost?', '', 2000], ['Turn the knob to add people.', 'turn', 450], ['', 'turn', 450], ['', 'turn', 450], ['', 'turn', 1900],
+    ['Press it to start.', 'press', 2600], ['Half an hour later…', 'x600', 3000], ['That was an expensive chat.', 'press', 3200]],
+  [['Your music, on a record.', '', 1800], ['Press play and the needle drops.', 'k4', 2800], ['Skip to the next song.', 'k2', 1700], ['', 'k2', 1900],
+    ['Turn the knob for the volume.', 'turn', 500], ['', 'turn', 500], ['', 'turn', 1600], ['It works with the music on your computer.', '', 2800]]];
 
 const get = (k, d) => { try { return JSON.parse(localStorage.getItem('studio-' + k)) ?? d; } catch { return d; } };
 const put = (k, v) => { try { localStorage.setItem('studio-' + k, JSON.stringify(v)); } catch { /* private window */ } };
@@ -67,15 +80,18 @@ let deck, sources, now = null, mine = get('apps', []);
 const NICE = { playpause: 'Play or pause', next: 'Next', previous: 'Previous', stop: 'Stop', volumeup: 'Volume up', volumedown: 'Volume down', mute: 'Mute' };
 let gone;
 const events = (e) => {
-  if (e.type === 'error') say($('say'), 'This app stopped: ' + e.message);
-  if (e.type === 'save' && now) { now.saved = e.text; if (now.own) put('apps', mine); }
+  if (e.type === 'error') { halt(); say($('say'), 'This app stopped: ' + e.message); }
+  if (e.type === 'save' && now && !demo) { now.saved = e.text; if (now.own) put('apps', mine); }
   if (e.type === 'keys') {
     $('pressed').textContent = 'On your computer: ' + (NICE[e.what] || e.what.split('+').map((k) => k[0].toUpperCase() + k.slice(1)).join(' + '));
     clearTimeout(gone); gone = setTimeout(() => { $('pressed').textContent = ''; }, 2500);
   }
 };
 function open(app, fresh) {
-  now = app; say($('say')); if (!fresh) $('steps').hidden = true; $('pressed').textContent = '';
+  halt(); say($('say')); if (!fresh) $('steps').hidden = true; load(app);
+}
+function load(app) {
+  now = app; $('pressed').textContent = '';
   $('name').textContent = app.name; $('about').textContent = app.about; $('code').textContent = app.code;
   deck.load(app.code, app.saved || '');
   root.querySelectorAll('#st-starters button,#st-mine button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === app.id));
@@ -102,6 +118,52 @@ root.querySelectorAll('.key').forEach((b) => {
   k.addEventListener('wheel', (e) => { e.preventDefault(); wheel += e.deltaY; if (Math.abs(wheel) > 30) { turn(wheel > 0 ? 1 : -1); wheel = 0; } }, { passive: false });
   k.addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); turn(d); } });
 }
+// ---- the demo: the display plays three apps, one after the other, until someone takes over ----
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let demo = null, starters = [], seen = true, reading = false, tapped;
+const demoApps = $('demo-apps'), demoGo = $('demo-go'), demoSay = $('demo-say');
+const tell = (s) => { demoSay.textContent = s; if (!still) demoSay.animate([{ opacity: 0 }, { opacity: 1 }], 250); };
+const goes = () => { const on = !!demo && !demo.paused; demoGo.classList.toggle('on', on); demoGo.setAttribute('aria-label', on ? 'Pause the demo' : 'Play the demo'); };
+const tap = (el) => { clearTimeout(tapped); root.querySelectorAll('.tap').forEach((x) => x.classList.remove('tap')); el.classList.add('tap'); tapped = setTimeout(() => el.classList.remove('tap'), 420); };
+const act = (what) => {
+  deck.speed = what[0] === 'x' ? +what.slice(1) : 1;
+  if (what[0] === 'k') { const n = +what[1]; tap(root.querySelector(`[data-k="${n}"]`)); key(n, true); setTimeout(() => key(n, false), 160); }
+  if (what === 'turn' || what === 'press') { tap($('knob')); if (what === 'turn') turn(1); else push(); }
+};
+function play(i) {
+  const steps = DEMOS[i]; starters[i].saved = '';
+  demo = { i, steps, n: -1, left: 0, spent: 0, from: performance.now(), total: steps.reduce((s, x) => s + x[2], 0) };
+  load(starters[i]); goes();
+  [...demoApps.children].forEach((b, n) => { b.setAttribute('aria-pressed', n === i); b.firstElementChild.style.transform = 'scaleX(0)'; });
+}
+function halt() {
+  if (!demo) return;
+  demo = null; if (deck) { deck.speed = 1; deck.paused = false; }
+  tell('Your turn. Press the keys and turn the knob.'); goes();
+  [...demoApps.children].forEach((b) => { b.setAttribute('aria-pressed', false); b.firstElementChild.style.transform = 'scaleX(0)'; });
+}
+let before = 0;
+const run = (t) => {
+  const ms = Math.min(100, t - before); before = t; requestAnimationFrame(run);
+  if (!demo) return;
+  const on = !demo.paused && seen && !box.open; deck.paused = !on && t - demo.from > 500; if (!on) return;   // half a second is enough to draw the first screen
+  demo.left -= ms; demo.spent += ms;
+  demoApps.children[demo.i].firstElementChild.style.transform = `scaleX(${Math.min(1, demo.spent / demo.total)})`;
+  if (demo.left > 0) return;
+  const next = demo.steps[++demo.n];
+  if (!next) return play(reading ? demo.i : (demo.i + 1) % DEMOS.length);   // someone reading about an app keeps that app
+  if (next[0]) tell(next[0]);
+  act(next[1]); demo.left = next[2];
+};
+demoGo.onclick = () => { if (!demo) play(Math.max(0, starters.slice(0, DEMOS.length).indexOf(now))); else { demo.paused = !demo.paused; goes(); } };
+new IntersectionObserver((e) => { seen = e[e.length - 1].intersectionRatio > .3; }, { threshold: [0, .3, .6] }).observe(root.querySelector('.case'));
+['pointerdown', 'click', 'keydown', 'wheel'].forEach((t) => $('deck').addEventListener(t, (e) => { if (e.target.closest('.key,.knob,.knobs') && !(t === 'keydown' && e.key === 'Tab')) halt(); }, { capture: true, passive: true }));
+{
+  const about = root.querySelector('.show .result');
+  about.addEventListener('pointerenter', () => { reading = true; }); about.addEventListener('pointerleave', () => { reading = false; });
+  ['click', 'focusin'].forEach((t) => about.addEventListener(t, halt, true));
+}
+
 $('ccw').onclick = () => turn(-1); $('cw').onclick = () => turn(1); $('push').onclick = push;
 $('restart').onclick = () => { if (now) { now.saved = ''; if (now.own) put('apps', mine); open(now); } };
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(now.code); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Select it and copy'; } setTimeout(() => { $('copy').textContent = 'Copy the code'; }, 1800); };
@@ -264,6 +326,9 @@ try {
   const [acorn, fonts, icons, runtime, check, , , ...codes] = await Promise.all([text(ACORN), ...['runtime/fonts.js', 'runtime/icons.js', 'runtime/runtime.js', 'workflow/check.js'].map((p) => text(at(p))), script(at('runtime/player.js')), script(at('workflow/generate.js')), ...EXAMPLES.map((e) => text(at(`examples/${e[0]}.js`)))]);
   sources = [acorn, fonts, icons, runtime, check];
   deck = new PlaydeckPlayer($('screen'), { sources: [fonts, icons, runtime], onEvent: events });
-  const starters = EXAMPLES.map(([id, name, about], i) => ({ id, name, about, code: codes[i] }));
-  $('starters').replaceChildren(...starters.map(chip)); chips(); open(starters[0]);
+  starters = EXAMPLES.map(([id, name, about], i) => ({ id, name, about, code: codes[i] }));
+  $('starters').replaceChildren(...starters.map(chip)); chips();
+  demoApps.replaceChildren(...DEMOS.map((_, i) => { const b = document.createElement('button'); b.type = 'button'; b.append(document.createElement('i'), starters[i].name); b.setAttribute('aria-pressed', false); b.onclick = () => play(i); return b; }));
+  if (still) { open(starters[0]); tell('Press play to see three apps.'); } else play(0);
+  goes(); requestAnimationFrame(run);
 } catch { say($('say'), 'The virtual Playdeck didn’t load. Reload the page to try again.'); }
