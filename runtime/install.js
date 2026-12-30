@@ -80,7 +80,7 @@
       await this.ask('end', 10000);
     },
     live: function (address, pass) { return this.ask('live ' + address + ' ' + pass); },
-    lines: async function (command, wait, want) {
+    collect: async function (command, wait, want) {
       var got = [], before = this.onLine;
       this.onLine = function (s) { if (want.test(s)) got.push(s.split(' ')); };
       try { await this.ask(command, wait); } finally { this.onLine = before; }
@@ -89,13 +89,13 @@
     // The networks the Playdeck can see, strongest first: [{ name, locked }]
     networks: async function () {
       var seen = {};
-      return (await this.lines('scan', 15000, /^@wifi /)).map(function (l) { return { signal: +l[1], locked: l[2] === '1', name: unb64(l[3]) }; })
+      return (await this.collect('scan', 15000, /^@wifi /)).map(function (l) { return { signal: +l[1], locked: l[2] === '1', name: unb64(l[3]) }; })
         .sort(function (a, b) { return b.signal - a.signal; }).filter(function (n) { return n.name && !seen[n.name] && (seen[n.name] = 1); });
     },
     // { state: 'none' | 'ok' | 'failed', name }. Waits while the Playdeck connects.
     online: async function (wait) {
       for (var end = Date.now() + (wait || 20000), r = { state: 'none', name: '' }; ;) {
-        var l = (await this.lines('net', 4000, /^@net /))[0];
+        var l = (await this.collect('net', 4000, /^@net /))[0];
         if (l) r = { state: l[1], name: unb64(l[3]) };
         if (r.state === 'ok' || r.state === 'none') return r;
         if (Date.now() > end) return { state: 'failed', name: r.name };

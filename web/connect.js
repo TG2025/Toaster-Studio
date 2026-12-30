@@ -55,7 +55,7 @@ export function connect({ live, spot, reload, repair }) {
         catch (x) { failed(row, x.code === 'link' ? 'That isn’t a link. It should start with https://' : 'That didn’t work. Please try again.'); go.disabled = false; }
       };
       const steps = (s.steps || []).map((t, i) => { const li = el('li', { textContent: t }); if (!i && s.url) li.append(' ', el('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', textContent: 'Open ' + new URL(s.url).hostname.replace(/^www\./, '') })); return li; });
-      return [el('ul', { className: 'how' }, ...steps), form, el('p', { className: 'fine', textContent: 'We lock it right away. It only works for ' + (s.type === 'link' ? 'this app' : s.host) + ', and nobody can read it back, not even us.' })];
+      return [el('ul', { className: 'how' }, ...steps), form, el('p', { className: 'fine', textContent: 'We encrypt it right away and don’t keep a copy. ' + (s.type === 'link' ? 'Only your own apps use it.' : 'It is only ever sent to ' + s.host + '.') })];
     }
     if (s.type === 'place') {
       const found = el('div', { className: 'chips' }); input.placeholder = 'Amsterdam'; input.value = now?.name || '';

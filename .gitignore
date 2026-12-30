@@ -9,7 +9,6 @@ __pycache__/
 node_modules/
 
 # Made when the ESP-IDF libraries are built again (custom_sdkconfig)
-firmware/.dummy/
 firmware/CMakeLists.txt
 firmware/sdkconfig*
 firmware/managed_components/
