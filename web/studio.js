@@ -8,10 +8,10 @@ const API = root.dataset.api.replace(/\/$/, ''), ACORN = 'https://cdn.jsdelivr.n
 // The first five were designed by hand, to show what the Playdeck can do. The rest were made by typing one line on this page.
 const EXAMPLES = [
   ['markets', 'Markets', 'Four stocks and their last month. Press a key for the chart, turn the knob to go back in time. Needs a free key from Twelve Data. An example by Toasty Gear.'],
-  ['meet-controls', 'Meet controls', 'Microphone, camera, raise hand and captions for Google Meet, volume on the knob. Press the knob to choose Mac or Windows. An example by Toasty Gear.'],
-  ['inbox-flow', 'Inbox flow', 'Clear your Gmail inbox with keys: archive, snooze, reply and star. The knob goes to the next email. Turn on keyboard shortcuts in Gmail first. An example by Toasty Gear.'],
-  ['sky', 'Sky', 'The sky outside, hour by hour. The keys find now, the next rain, the warmest and the coldest hour. Data: MET Norway. An example by Toasty Gear.'],
-  ['focus-flight', 'Focus flight', 'Pick a planet and press the knob. You arrive when your focus time is over. An example by Toasty Gear.'],
+  ['insta-desk', 'Insta Desk', 'Your followers, posts and goal on Instagram. The knob walks through your posts, on the last page it sets your goal. Needs an Instagram business account and a token from Meta. An example by Toasty Gear.'],
+  ['command-center', 'Command Center', 'Clock, weather, next meeting and Bitcoin on one screen. The keys open your day, the world, a focus timer and your call. The same key goes back home. Data: MET Norway, BBC, Coinbase. An example by Toasty Gear.'],
+  ['newsroom', 'Newsroom', 'Your own news studio: headlines, weather, markets and a countdown to your next meeting. Press the knob to read more. Data: BBC, MET Norway, Coinbase, Frankfurter. An example by Toasty Gear.'],
+  ['departures', 'Departures', 'Three cities you want to visit on an airport board. The keys show the city, its money and the days until your trip. Press the money key again for another currency. Data: MET Norway, Frankfurter. An example by Toasty Gear.'],
   ['launch-checklist', 'Launch checklist', 'Made with one sentence: “A launch checklist for my workday. Each key is one of my four tasks. When all four are done, I press the knob and a rocket takes off.”'],
   ['meeting-meter', 'Meeting meter', 'Made with one sentence: “A meeting meter that shows what our meeting costs while it runs. The knob sets how many people are in the room.”'],
   ['record-player', 'Record player', 'Made with one sentence: “A record player for my music. Keys for previous, next, mute and play. The knob is the volume.”'],
@@ -26,15 +26,15 @@ const EXAMPLES = [
   ['glow-clock', 'Glow clock', 'Turn the knob for another clock, press it for 12 or 24 hours. The bottom right key changes the color.'],
   ['water-glass', 'Water glass', 'One key adds a glass, one adds two. The bottom keys take one back and show your week. Press the knob to set your goal.']];
 
-// The first five play by themselves on the display. A step: [words under the Playdeck, what happens, how long to watch].
+// The first five play by themselves on the display, each for at most 5 seconds. A step: [words under the Playdeck, what happens, how long to watch].
 // k1 to k4 is a key, turn is one click of the knob, back one the other way, press is the knob, x600 lets time run 600 times faster for that step.
 const times = (n, what, ms) => Array.from({ length: n }, () => ['', what, ms]);
 const DEMOS = [
-  [['Your stocks at a glance. These are example prices.', '', 3000], ['One key opens the chart.', 'k2', 3000], ['Turn the knob to go back in time.', 'back', 170], ...times(7, 'back', 170), ['', '', 1100], ['Jump to another stock.', 'k4', 2900], ['', 'k1', 2900]],
-  [['Your next call, on four keys.', '', 2400], ['Mute yourself.', 'k1', 1700], ['Camera off.', 'k2', 1600], ['Raise your hand.', 'k3', 2200], ['Switch on the captions.', 'k4', 2800], ['Turn the knob for the volume.', 'turn', 260], ...times(3, 'turn', 260), ['', 'turn', 1300], ['And you’re back.', 'k1', 500], ['', 'k2', 1900]],
-  [['Ten emails to go.', '', 2000], ['Archive.', 'k1', 1500], ['Snooze it for later.', 'k2', 1500], ['Give it a star.', 'k4', 1500], ['Faster…', 'k1', 480], ...times(6, 'k1', 480), ['Inbox: beaten.', 'k1', 5200]],
-  [['The sky outside, on your desk. Example weather.', '', 2600], ['Turn the knob to see what’s coming.', 'turn', 900], ...times(5, 'turn', 1100), ['', 'turn', 1100], ['', 'turn', 1500], ['When does it get cold?', 'k4', 2600], ['And back to now.', 'k1', 2200]],
-  [['Where do you want to focus?', '', 2000], ['', 'turn', 1300], ['', 'turn', 1300], ['', 'back', 1300], ['Press the knob for lift-off.', 'press', 6000], ['Time flies when you focus.', 'x500', 6100], ['', 'x1', 4600]]];
+  [['Your stocks at a glance. These are example prices.', '', 1200], ['One key opens the chart.', 'k2', 1300], ['The knob goes back in time.', 'back', 90], ...times(4, 'back', 90), ['', '', 350], ['', 'k4', 1400]],
+  [['Your followers, live. These are example numbers.', '', 1500], ['Every post on the knob.', 'k2', 650], ['', 'turn', 500], ['Your best one wears the crown.', 'k3', 850], ['And your goal? Reached.', 'k4', 450], ['', 'back', 850]],
+  [['Your whole day on one screen. With example data.', '', 1100], ['Your meetings, the world, your call.', 'k1', 650], ['', 'k2', 700], ['', 'k4', 700], ['Focus time, and done.', 'k3', 300], ['', 'press', 60], ['', 'x2500', 620], ['', 'x1', 680]],
+  [['Your own news studio. With example news.', '', 1200], ['Weather, hour by hour.', 'k2', 650], ['', 'turn', 100], ...times(2, 'turn', 100), ['', '', 200], ['The markets.', 'k3', 550], ['', 'turn', 500], ['Next meeting in 3, 2, 1…', 'k4', 60], ['', 'x7', 660], ['', 'x1', 680]],
+  [['Where to next? With example weather.', '', 1500], ['See what it’s like there.', 'k2', 650], ['', 'turn', 90], ...times(4, 'turn', 90), ['', '', 200], ['What does it cost?', 'k3', 650], ['', 'turn', 500], ['Not long now.', 'k4', 850]]];
 
 const get = (k, d) => { try { return JSON.parse(localStorage.getItem('studio-' + k)) ?? d; } catch { return d; } };
 const put = (k, v) => { try { localStorage.setItem('studio-' + k, JSON.stringify(v)); } catch { /* private window */ } };
@@ -101,7 +101,7 @@ function open(a) {
 function fresh(which = PRINT ? kind : 'app') { flash = null; chat = null; kind = which; draw(true); $('idea').focus({ preventScroll: true }); }
 function load(app) {
   now = app; flash = null; $('pressed').textContent = ''; $('name').textContent = app.name; $('code').textContent = app.code;
-  const filled = wires.before(app); deck.load(app.code, app.saved || '', true, filled, wires.live());
+  const filled = wires.before(app); deck.load(app.code, app.saved || '', true, filled, !demo && wires.live());   // the demo shows example data: no requests for every visitor who looks
   if (app.own && !current(app)?.shot) setTimeout(() => { if (now === app) picture(app, $('screen')); }, 1600);
 }
 // A small picture of a version, for the list and the conversation.

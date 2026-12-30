@@ -31,8 +31,10 @@ for (const source of apps) {
   // Live data: both get the app's own example data as the answer, one frame after they asked.
   const samples = {}, real = PLAYDECK_NET;
   PLAYDECK_NET = (...a) => { const l = real(...a), get = l.net.get; l.net.get = (u, o, fn) => { const id = get(u, o, fn); samples[id] = JSON.stringify({ data: o.sample }); return id; }; return l; };
-  const first = PlaydeckRuntime.create({}).load(code), values = {};
-  for (const s of first.setup) values[s.id] = s.type === 'place' ? { name: 'Amsterdam', lat: 52.37, lon: 4.9 } : /key|link|account/.test(s.type) ? { $: 'sealed' } : s.start;
+  // Played for a moment, so that questions asked after an earlier answer are known too.
+  const once = PlaydeckRuntime.create({}), first = once.load(code), values = {};
+  for (let i = 0; i < 60; i++) once.frame(40);
+  for (const s of first.setup) values[s.id] = s.type === 'place' ? { name: 'Amsterdam', lat: 52.37, lon: 4.9 } : /key|link|account/.test(s.type) ? { $: 'sealed' } : s.start === undefined ? '1' : s.start;
   const setup = JSON.stringify(values), answers = path.join(tmp, 'answers.txt'), asked = []; fs.writeFileSync(answers, Object.keys(samples).map((k) => k + ' ' + samples[k]).join('\n'));
   const d = device(file, true, setup, answers), pressed = [];
   const deck = PlaydeckRuntime.create({ clock: () => new Date(2026, 11, 26, 9, 41, 30), keys: (k, w) => pressed.push(`keys ${k} ${w}`), net: (id) => asked.push(id) });
