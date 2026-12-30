@@ -70,7 +70,7 @@ export function view({ log, list, on }) {
     if (t.who === 'you') return el('div', { className: 'me' }, el('p', { textContent: t.text }));
     if (t.who === 'us') return el('div', { className: 'us' }, el('p', { textContent: t.text }));
     if (t.who === 'app') {
-      const n = versions(c).indexOf(t) + 1, using = t === current(c), card = el('button', { type: 'button', className: 'version', disabled: using || !t.code });
+      const n = versions(c).indexOf(t) + 1, using = t === current(c) && on.shown(c), card = el('button', { type: 'button', className: 'version', disabled: using || !t.code });
       card.append(t.shot || c.own ? picture(t.shot) : '', el('span', {}, el('b', { textContent: t.name }), el('small', { textContent: (c.own ? `Version ${n}. ` : '') + (using ? (c.kind === 'part' ? 'You’re looking at this one' : 'On the screen now') : t.code ? 'Show this one' : 'Not kept anymore') })));
       card.onclick = () => on.show(c, t); return el('div', { className: 'us' }, el('p', { textContent: t.text }), card);
     }

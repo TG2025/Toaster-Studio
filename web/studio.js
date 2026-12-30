@@ -79,7 +79,7 @@ const chats = store();
 const PRINT = root.dataset.print === 'on';
 const NICE = { playpause: 'Play or pause', next: 'Next', previous: 'Previous', stop: 'Stop', volumeup: 'Volume up', volumedown: 'Volume down', mute: 'Mute' };
 let gone;
-const wires = connect({ live: root.dataset.live, reload: (a) => { if (a.own) chats.keep(); if (a === now && deck) load(a); }, repair: (t) => mend(t) });
+const wires = connect({ live: root.dataset.live, reload: (a) => { if (a.own) chats.keep(); if (a === now && deck) load(a); }, repair: (t) => mend(t), changed: () => ready() });
 const events = (e) => {
   if (e.type === 'ready' && now) wires.ready(e.setup);
   if (e.type === 'net') wires.ask(e.id, e.request, (id, a) => deck.reply(id, a));
@@ -100,7 +100,7 @@ function open(a) {
 }
 function fresh(which = PRINT ? kind : 'app') { flash = null; chat = null; kind = which; draw(true); $('idea').focus({ preventScroll: true }); }
 function load(app) {
-  now = app; flash = null; $('pressed').textContent = ''; $('name').textContent = app.name; $('code').textContent = app.code;
+  now = app; flash = null; $('pressed').textContent = ''; $('code').textContent = app.code;
   const filled = wires.before(app); deck.load(app.code, app.saved || '', true, filled, !demo && wires.live());   // the demo shows example data: no requests for every visitor who looks
   if (app.own && !current(app)?.shot) setTimeout(() => { if (now === app) picture(app, $('screen')); }, 1600);
 }
@@ -147,7 +147,7 @@ const act = (what) => {
 function play(i) {
   const steps = DEMOS[i]; starters[i].saved = '';
   demo = { i, steps, n: -1, left: 0, spent: 0, from: performance.now(), total: steps.reduce((s, x) => s + x[2], 0) };
-  load(starters[i]); goes();
+  load(starters[i]); goes(); if (chat) draw();
   [...demoApps.children].forEach((b, n) => { b.setAttribute('aria-pressed', n === i); b.firstElementChild.style.transform = 'scaleX(0)'; });
 }
 function halt() {
@@ -160,7 +160,7 @@ let before = 0;
 const run = (t) => {
   const ms = Math.min(100, t - before); before = t; requestAnimationFrame(run);
   if (!demo) return;
-  const on = !demo.paused && seen && !box.open; deck.paused = !on && t - demo.from > 500; if (!on) return;   // half a second is enough to draw the first screen
+  const on = !demo.paused && seen; deck.paused = !on && t - demo.from > 500; if (!on) return;   // half a second is enough to draw the first screen
   demo.left -= ms; demo.spent += ms;
   demoApps.children[demo.i].firstElementChild.style.transform = `scaleX(${Math.min(1, demo.spent / demo.total)})`;
   if (demo.left > 0) return;
@@ -178,6 +178,8 @@ new IntersectionObserver((e) => { seen = e[e.length - 1].intersectionRatio > .3;
   ['click', 'focusin'].forEach((t) => about.addEventListener(t, halt, true));
 }
 
+// An app from the demo opens as a chat, where it can be changed, connected and uploaded.
+$('use').onclick = () => { if (now) { open(now); reveal(); } };
 $('restart').onclick = () => { if (now) { now.saved = ''; if (now.own) chats.keep(); halt(); load(now); draw(); } };
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(now.code); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Select it and copy'; } setTimeout(() => { $('copy').textContent = 'Copy the code'; }, 1800); };
 
@@ -188,29 +190,44 @@ const usesKeys = (code) => /\bkeys\s*\.\s*(send|media)\b/.test(code);
 const upStep = (which, note, bad) => {
   root.querySelectorAll('#st-up [data-up]').forEach((el) => { el.hidden = !el.dataset.up.split(' ').includes(which); });
   const n = $('up-note'); n.hidden = !note; n.textContent = note || ''; n.classList.toggle('bad', !!bad);
+  $('deck').classList.toggle('sending', which === 'busy');
+  const at = document.activeElement; if (at && box.contains(at) && !at.offsetParent) box.focus({ preventScroll: true });
+  if (upFor && !IDLE.includes(which)) reveal();
 };
-let usbReady;
-$('upload').onclick = () => {
-  if (!now) return;
-  if (usesNet(now.code) && UP) { if (!wires.live() || wires.missing().length || wires.wrong()) { if (chat !== now) open(now); return wires.show(); } }
-  talks.hidden = !usesNet(now.code); talks.textContent = 'This app gets its data over your Wi-Fi from ' + (websites(now.code).join(', ') || 'the link you connected') + '.';
-  $('up-app').textContent = now.name; $('allow').hidden = !usesKeys(now.code); $('allow-ok').checked = false;
-  upStep(!UP ? 'soon' : 'serial' in navigator ? 'start' : 'other'); box.showModal();
-  if (UP) usbReady ??= script(new URL('runtime/install.js', BASE).href);
-};
-root.querySelectorAll('#st-up [data-close]').forEach((b) => { b.onclick = () => box.close(); });
-box.onclick = (e) => { if (e.target === box) box.close(); };
-const talks = document.createElement('p'); talks.id = 'st-talks'; $('choose').parentElement.before(talks);
+// The panel is the last card in the chat, under the app and its accounts. It belongs to one version of one app (upFor).
+const IDLE = ['start', 'other', 'soon'];
+let usbReady, upFor = null, news = null;
+const reveal = () => { if (!box.isConnected || !log.contains(box)) return; if (log.scrollHeight > log.clientHeight + 1) log.scrollTop = Math.min(box.offsetTop - 14, log.scrollHeight - log.clientHeight); const r = box.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) box.scrollIntoView({ block: r.height < innerHeight - 160 ? 'center' : 'nearest' }); };
+const waits = () => usesNet(chat.code) && (!wires.live() || !!wires.missing().length || wires.wrong());
+// The accounts of an app come first. Until they are there, their button is the bright one.
+function ready() { if (upFor && chat && chat === now) $('choose').classList.toggle('line', waits()); }
+function idle(app) {
+  upFor = { app, code: app.code }; trail.dataset.up = 'none';
+  talks.hidden = !usesNet(app.code); talks.textContent = 'This app gets its data over your Wi-Fi.';
+  $('allow').hidden = !usesKeys(app.code); $('allow-ok').checked = false;
+  box.querySelector('[data-up=other] p').textContent = 'Uploading needs a computer with Chrome or Edge. ' + (app.own ? 'Your chats stay in this browser, so make your app there.' : 'Open this page there.');
+  upStep(!UP ? 'soon' : 'serial' in navigator ? 'start' : 'other'); ready();
+  if (UP && 'serial' in navigator) usbReady ??= script(new URL('runtime/install.js', BASE).href);
+}
+// Ends an upload that is going on: whoever waits for the person stops waiting, and what happened becomes a line in the chat.
+function finish() {
+  if (!upFor) return; const t = news; news = null; upFor = null;
+  box.dispatchEvent(new Event('close')); $('deck').classList.remove('sending');
+  if (t) chats.say(t.app, t.say);
+}
+const leave = () => { finish(); draw(true); $('choose').focus({ preventScroll: true }); };
+root.querySelectorAll('#st-up [data-close]').forEach((b) => { b.onclick = leave; });
+box.tabIndex = -1; box.addEventListener('keydown', (e) => { if (e.key === 'Escape' && trail.dataset.up !== 'none') leave(); });
+const talks = document.createElement('p'); talks.id = 'st-talks'; talks.className = 'fine'; $('choose').parentElement.before(talks);
 // An app with live data shows what happens on the Playdeck, up to the first real answer from the internet.
 const make = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const trail = make('<ul id="st-trail" data-up="none" hidden><li data-t="usb"></li><li data-t="wifi"></li><li data-t="app"></li><li data-t="data"></li></ul>');
 const wifi = make(`<div data-up="wifi" hidden><p>Pick your network. Your Playdeck uses 2.4 GHz Wi-Fi. Your computer doesn’t have to be on the same one.</p><div class="nets"></div>
 <form><label data-name>Name of the network<input name="net" maxlength="32" autocomplete="off" spellcheck="false"></label><label data-pw>Password<input name="pw" type="password" maxlength="64" autocomplete="off"></label><label class="see" data-pw><input name="see" type="checkbox"> Show the password</label><div class="acts"><button class="btn">Connect</button><button class="btn line" type="button" data-scan>Look again</button><button class="btn line" type="button" data-close>Close</button></div></form></div>`);
-const check = make('<div data-up="check nodata" hidden><p></p><div class="acts" data-up="nodata" hidden><button class="btn" type="button" data-do="again">Try again</button><button class="btn line" type="button" data-do="wifi">Change Wi-Fi</button><button class="btn line" type="button" data-close>Close</button></div><small></small></div>');
+const check = make('<div data-up="check nodata" hidden><p></p><div class="acts" data-up="nodata" hidden><button class="btn" type="button" data-do="again">Try again</button><button class="btn line" type="button" data-do="wifi">Change Wi-Fi</button><button class="btn line" type="button" data-do="lighter">Make the app lighter</button><button class="btn line" type="button" data-close>Close</button></div><small></small></div>');
 const live = make('<div data-up="live" hidden><p></p><div class="acts"><button class="btn" type="button" data-close>Done</button><button class="btn line" type="button" data-do="wifi">Change Wi-Fi</button></div></div>');
 box.querySelector('[data-up=busy]').before(trail); $('up-note').before(wifi, check, live);
-{ const t = box.querySelectorAll('#st-up-title [data-up]'); t[0].dataset.up += ' wifi check nodata'; if (t[1]) t[1].dataset.up += ' live'; }
-[wifi, check, live].forEach((x) => { x.querySelector('[data-close]').onclick = () => box.close(); });
+[wifi, check, live].forEach((x) => { x.querySelector('[data-close]').onclick = leave; });
 const mark = (t, state, text) => { const li = trail.querySelector(`[data-t=${t}]`); li.className = state; li.textContent = text; };
 const quote = (t) => '“' + t + '”';
 // Resolves when the person closes the window, so nothing keeps waiting.
@@ -276,47 +293,53 @@ async function arrived(usb, said, closed) {
   if (last && +last.least < 16000) return { text: 'Your Playdeck is on Wi-Fi, but this app leaves too little memory to get live data. Ask for a simpler version: fewer screens, fewer things at once.', fine, app: true };
   return { text: `Your Playdeck is on ${quote(s.name)}, but the internet doesn’t answer there. Networks in offices and hotels often block devices. A hotspot on your phone usually works.`, fine };
 }
-const told = (app, t) => { if (app.own) { chats.say(app, { who: 'note', ...t }); if (chat === app) draw(true); } };
+// While the panel is open it shows what happened itself. The line in the chat comes when it closes.
+const told = (app, t, open) => { if (!app.own) return; const say = { who: 'note', ...t }; if (open) news = { app, say }; else { chats.say(app, say); if (chat === app) draw(true); } };
 $('choose').onclick = async () => {
-  const app = now, allowed = $('allow-ok').checked, net = usesNet(app.code);
+  const app = chat, allowed = $('allow-ok').checked, net = usesNet(app.code);
+  if (waits()) { upStep('start', 'First finish the steps above.'); return wires.show(); }
   if (usesKeys(app.code) && !allowed) return upStep('start', 'This app presses keys on your computer. Tick the box to allow that.', true);
   let usb, id; const closed = shut(), said = []; let open = true; closed.then(() => { open = false; });
   try {
     await usbReady;
     usb = await PlaydeckUsb.connect();
-    if (usb.version !== root.dataset.firmwareVersion) { await usb.close(); usb = null; return upStep('first'); }
-    trail.dataset.up = net ? 'busy wifi check nodata live' : 'none';
+    if (usb.version !== root.dataset.firmwareVersion) { await usb.close(); usb = null; if (!open) return; return upStep('first'); }
+    if (!open) return;
+    trail.dataset.up = 'busy wifi check nodata live'; trail.querySelectorAll('[data-t=wifi],[data-t=data]').forEach((li) => { li.hidden = !net; });
+    mark('usb', 'done', 'Playdeck found'); mark('app', net ? '' : 'now', 'Send ' + quote(app.name));
     if (net) {
-      mark('usb', 'done', 'Playdeck found'); mark('wifi', 'now', 'Connecting to Wi-Fi'); mark('app', '', 'Send ' + quote(app.name)); mark('data', '', 'Get your live data'); $('bar').removeAttribute('value'); upStep('busy');
-      await usb.menu(); const p = await wires.pass(); await usb.live(wires.address, p.deck, p.line);
+      mark('wifi', 'now', 'Connecting to Wi-Fi'); mark('data', '', 'Get your live data'); $('bar').removeAttribute('value'); upStep('busy');
+      await usb.menu(); const p = await wires.pass(); if (!open) return; await usb.live(wires.address, p.deck, p.line);
       const s = await usb.online(15000); if (!open) return;
       if (s.state === 'ok') mark('wifi', 'done', 'On Wi-Fi ' + quote(s.name)); else if (!(await pickWifi(usb, s))) return;
-      mark('app', 'now', 'Sending ' + quote(app.name)); usb.onLine = (l) => said.push(l);
+      usb.onLine = (l) => said.push(l);
     }
-    upStep('busy'); $('bar').value = 0;
-    id = await usb.install({ name: app.name, code: app.code, usesKeys: usesKeys(app.code), setup: net || wires.setup().length ? wires.values() : null }, (part) => { $('bar').value = part; });
-    if (!net) { told(app, { good: true, text: 'It’s on your Playdeck.' }); return upStep('done'); }
+    mark('app', 'now', 'Sending ' + quote(app.name)); upStep('busy'); $('bar').value = 0;
+    id = await usb.install({ name: app.name, code: app.code, usesKeys: usesKeys(app.code), setup: net || wires.setup().length ? wires.values() : null }, (part) => { if (open) $('bar').value = part; });
+    if (!open) return told(app, { good: true, text: 'It’s on your Playdeck.' });
     mark('app', 'done', quote(app.name) + ' is on your Playdeck');
     for (;;) {
       let r = { later: true };
-      if (wires.asks()) { mark('data', 'now', 'Getting your live data'); check.querySelector('p').textContent = 'This takes up to a minute the first time.'; check.querySelector('small').textContent = ''; upStep('check'); r = await arrived(usb, said, closed); }
+      if (net && wires.asks()) { mark('data', 'now', 'Getting your live data'); check.querySelector('p').textContent = 'This takes up to a minute the first time.'; check.querySelector('small').textContent = ''; upStep('check'); r = await arrived(usb, said, closed); }
       if (!open || !r) return;
       if (r.ok || r.later) {
         mark('data', r.ok ? 'done' : '', r.ok ? 'Your live data arrived' : 'It gets live data when you use it');
-        told(app, { good: true, text: r.ok ? 'It’s on your Playdeck, and your live data arrived there.' : 'It’s on your Playdeck.', fine: /beta/.test(usb.version) ? r.fine : '' });
-        live.querySelector('p').textContent = `${app.name} is running now. Hold the knob for a second to see all your apps.`; upStep('live');
+        told(app, { good: true, text: r.ok ? 'It’s on your Playdeck, and your live data arrived there.' : 'It’s on your Playdeck.', fine: /beta/.test(usb.version) ? r.fine : '' }, true);
+        live.querySelector('[data-do=wifi]').hidden = !net; live.querySelector('p').textContent = `${app.name} is running now. Hold the knob for a second to see all your apps.`; upStep('live');
       } else {
-        told(app, { bad: true, text: r.text, fine: r.fine, lighter: !!r.app }); mark('data', 'bad', 'No live data yet'); check.querySelector('p').textContent = r.text; check.querySelector('small').textContent = r.fine || ''; upStep('nodata');
-        check.querySelector('[data-do=wifi]').hidden = !!(r.app || r.page || r.gone); if (r.gone) check.querySelector('.acts').hidden = true;
+        told(app, { bad: true, text: r.text, fine: r.fine, lighter: !!r.app }, true); mark('data', 'bad', 'No live data yet'); check.querySelector('p').textContent = r.text; check.querySelector('small').textContent = r.fine || ''; upStep('nodata');
+        check.querySelector('[data-do=wifi]').hidden = !!(r.app || r.page || r.gone); check.querySelector('[data-do=lighter]').hidden = !r.app; check.querySelector('[data-do=again]').hidden = !!r.gone;
         if (r.page) closed.then(() => wires.show());
       }
       const what = await pressed(r.ok || r.later ? live : check); if (!what || !open) return;
+      news = null; if (what === 'lighter') return lighter();
       if (what === 'wifi') { await usb.menu(); if (!(await pickWifi(usb))) return; }
       said.length = 0; await usb.run(id);
     }
   } catch (e) {
-    if (e.name === 'NotFoundError') return upStep('start');
-    if (open) upStep('start', e.name === 'InvalidStateError' || e.name === 'NetworkError' ? 'Another tab or program is using your Playdeck. Close it and try again.' : e.message || 'Something went wrong. Unplug your Playdeck, plug it back in and try again.', true);
+    if (!open) return; trail.dataset.up = 'none';
+    if (e.name === 'NotFoundError') return upStep('start', 'No Playdeck picked. Is it missing from the list? Try another USB‑C cable. Some only charge.');
+    upStep('start', e.name === 'InvalidStateError' || e.name === 'NetworkError' ? 'Another tab or program is using your Playdeck. Close it and try again.' : e.message || 'Something went wrong. Unplug your Playdeck, plug it back in and try again.', true);
   } finally { await usb?.close(); }
 };
 // The same installer as the Firmware Library (ESP Web Tools). The area with saved settings (0x9000 to 0xE000) is never written.
@@ -331,8 +354,8 @@ async function studioFirmware() {
   const el = document.createElement('esp-web-install-button'), go = document.createElement('button'); go.slot = 'activate'; go.type = 'button'; el.append(go);
   el.setAttribute('manifest', url(JSON.stringify({ name: 'Studio Toaster', version: root.dataset.firmwareVersion, new_install_prompt_erase: true, new_install_improv_wait_time: 0, builds: [{ chipFamily: 'ESP32-S3', parts: [{ path: url(b.slice(0, 0x9000), 'application/octet-stream'), offset: 0 }, { path: url(b.slice(0xe000, end), 'application/octet-stream'), offset: 0xe000 }] }] }), 'application/json'));
   el.hidden = true; document.body.append(el); await el.updateComplete;
-  // The installer opens its own window under ours, so ours steps aside until it closes.
-  new MutationObserver((records) => records.forEach((x) => x.addedNodes.forEach((n) => { if (n.localName === 'ewt-install-dialog') { box.close(); n.addEventListener('closed', () => { upStep('again'); box.showModal(); }, { once: true }); } }))).observe(document.body, { childList: true });
+  // The installer opens its own window. When that closes, the panel in the chat goes on.
+  new MutationObserver((records) => records.forEach((x) => x.addedNodes.forEach((n) => { if (n.localName === 'ewt-install-dialog') n.addEventListener('closed', () => { if (upFor) upStep('again'); }, { once: true }); }))).observe(document.body, { childList: true });
   return go;
 }
 $('first-get').onclick = async (e) => {
@@ -341,7 +364,8 @@ $('first-get').onclick = async (e) => {
   b.disabled = false;
 };
 $('flash').onclick = () => flasher.click();   // from the click itself, or the browser won't show its list of devices
-$('retry').onclick = () => upStep('start');
+$('retry').onclick = () => $('choose').click();
+const lighter = () => send('My Playdeck runs out of memory with this app. Make it lighter: fewer screens and fewer things at once, but keep the look.');
 $('reflash').onclick = $('fix').onclick = () => upStep('first');
 
 // ---- idea to app ----
@@ -363,8 +387,8 @@ const TROUBLE = {
 };
 const STEPS = ['Writing your app', 'Trying every key and the knob', 'Polishing the look', 'Ready on the Playdeck'];
 const log = $('log'), talk = chatView({ log, list: $('list'), on: {
-  open, show: (c, t) => { c.v = t.at; c.name = t.name; c.about = t.text; c.code = t.code; c.saved = ''; if (c.own) chats.keep(); if (c.kind === 'part') showPart(c); else { halt(); load(c); } draw(); },
-  again: () => again(), lighter: () => send('My Playdeck runs out of memory with this app. Make it lighter: fewer screens and fewer things at once, but keep the look.'),
+  open, show: (c, t) => { if (!c.own) return open(chat); c.v = t.at; c.name = t.name; c.about = t.text; c.code = t.code; c.saved = ''; if (c.own) chats.keep(); if (c.kind === 'part') showPart(c); else { halt(); load(c); } draw(); },
+  again: () => again(), lighter: () => lighter(), shown: (c) => c.id === now?.id || c.kind === 'part',
   remove: (c) => { chats.remove(c); if (chat === c) fresh(); else draw(); }, get login() { return signedIn ? null : () => root.dataset.login; }
 } }), { el, button } = talk;
 const steps = el('ol', { className: 'steps' }), wait = el('p', { className: 'fine' }), progress = el('div', { className: 'us work' }, steps, wait);
@@ -377,7 +401,10 @@ const welcome = el('div', { className: 'us hello' }, kinds, el('h3'), el('p'), s
 // A few examples at first, all of them after "More examples".
 const FIRST = ['weather', 'next-meeting', 'egg-timer']; let more = false;
 function draw(move) {
-  const part = kind === 'part', c = chat, last = c?.talk?.at(-1), extra = [];
+  const part = kind === 'part', c = chat, up = !!c?.code && !part && c === now && working !== c, extra = [];
+  if (upFor && (!up || upFor.app !== c || upFor.code !== c.code)) finish();
+  if (up && !upFor) idle(c);
+  const last = c?.talk?.at(-1), at = document.activeElement, typing = log.contains(at) && (wires.box.contains(at) || box.contains(at)) ? at : null;
   if (!c) {
     kinds.hidden = !PRINT; if (PRINT) kinds.replaceChildren(...[['app', 'Playdeck app'], ['part', '3D add-on']].map(([k, t]) => { const b = button(t, () => fresh(k), ''); b.setAttribute('aria-pressed', kind === k); return b; }));
     welcome.children[1].textContent = part ? 'What should I design?' : 'What should your Playdeck do?';
@@ -388,11 +415,11 @@ function draw(move) {
     if (working === c) extra.push(progress);
     else if (c.own && last?.who === 'you') extra.push(talk.row(c, { who: 'note', text: 'This stopped halfway, maybe because the page was closed.', again: !part || PRINT }));
     if (flash) extra.push(talk.row(c, flash));
-    if (c.code && !part && c === now && working !== c) extra.push(wires.box);
+    if (up) { box.hidden = false; extra.push(wires.box, box); }
   }
-  talk.chat(c && !c.talk ? { ...c, talk: [{ who: 'app', name: c.name, text: c.about, code: c.code }] } : c, extra, move); talk.list(chats.all, chat, working);
+  talk.chat(c && !c.talk ? { ...c, talk: [{ who: 'app', name: c.name, text: c.about, code: c.code }] } : c, extra, move); if (!up) { box.hidden = true; root.append(box); } typing?.focus({ preventScroll: true }); talk.list(chats.all, chat, working);
   $('title').textContent = c ? c.name : 'New chat'; $('new').hidden = !c; $('all').hidden = !chats.all.length; log.parentElement.classList.toggle('new', !c); log.parentElement.firstElementChild.hidden = !c && !chats.all.length; $('chats').classList.remove('open'); $('all').setAttribute('aria-expanded', false); $('all').textContent = `Chats${chats.all.length ? ' (' + chats.all.length + ')' : ''}`;
-  $('show-app').hidden = part; $('show-part').hidden = !part; $('result').hidden = !now || (!!c && c !== now); $('part-result').hidden = !part || !c || part3d !== c;
+  $('show-app').hidden = part; $('show-part').hidden = !part; $('result').hidden = !now || (!!c && c !== now); $('use').hidden = !!c; $('part-result').hidden = !part || !c || part3d !== c;
   $('ask').hidden = part && !PRINT;
   $('idea-label').textContent = c ? 'Your message' : part ? 'What should we make?' : 'What should your Playdeck do?';
   $('idea').placeholder = part ? (c ? 'Make it 10 mm taller' : 'A stand for my headphones, 20 cm tall') : c ? 'Ask for a change, or ask why' : 'A tea timer with four kinds of tea, one on each key';
@@ -408,12 +435,12 @@ function own() {
 }
 async function send(words) {
   words = words.trim(); if (!words || busy || (kind === 'part' && !PRINT) || (kind === 'app' && !deck)) return false;
-  halt(); const c = own(); c.name ||= title(words); chats.say(c, { who: 'you', text: words });
+  halt(); finish(); const c = own(); c.name ||= title(words); chats.say(c, { who: 'you', text: words });
   return work(c, { words });
 }
 // The same words once more, after a problem.
-function again() { const you = chat?.talk.findLast((t) => t.who === 'you'); if (!you || busy || (chat.kind === 'part' && !PRINT)) return; chat.talk = chat.talk.filter((t) => t !== you && !(t.who === 'note' && t.again)); chats.say(chat, { who: 'you', text: you.text }); return work(chat, { words: you.text }); }
-const fix = (note, words) => { if (busy) return; const c = own(); chats.say(c, { who: 'note', text: note }); return work(c, { words, repair: true }); };
+function again() { const you = chat?.talk.findLast((t) => t.who === 'you'); if (!you || busy || (chat.kind === 'part' && !PRINT)) return; finish(); chat.talk = chat.talk.filter((t) => t !== you && !(t.who === 'note' && t.again)); chats.say(chat, { who: 'you', text: you.text }); return work(chat, { words: you.text }); }
+const fix = (note, words) => { if (busy) return; finish(); const c = own(); chats.say(c, { who: 'note', text: note }); return work(c, { words, repair: true }); };
 const mend = (t) => fix('The live data didn’t fit the app, so it gets repaired.', `The app works, but its live data does not. ${t.request} gives the error "${t.error}": ${t.detail}\nFix that and return the complete app.`);
 async function work(c, o) {
   if (c.kind === 'app' && c.code && !o.repair) {

@@ -21,7 +21,7 @@ const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); 
 export const usesNet = (code) => /\bnet\s*\.\s*(get|send)\b/.test(code);
 export const websites = (code) => [...new Set([...code.matchAll(/https:\/\/([a-z0-9.-]+\.[a-z]{2,})/gi)].map((m) => m[1].toLowerCase()))];
 
-export function connect({ live, reload, repair }) {
+export function connect({ live, reload, repair, changed }) {
   live = (live || '').replace(/\/$/, '');
   const post = async (path, body) => { const r = await fetch(live + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.error || 'failed'), { code: d.error }); return d; };
   const box = el('section', { className: 'connect', hidden: true }), title = el('h3'), note = el('p', { className: 'connect-note' }), list = el('ol'), again = el('button', { type: 'button', className: 'btn line', hidden: true, textContent: 'Try again' }), fix = el('button', { type: 'button', className: 'btn line', hidden: true, textContent: 'Repair the app' });
@@ -136,6 +136,7 @@ export function connect({ live, reload, repair }) {
     addEventListener('message', hear);
   }
   function draw() {
+    changed();
     box.hidden = !app || (!setup.length && !usesNet(app.code)); if (box.hidden) return; status();
     const next = open ?? missing()[0]?.id ?? setup.find(refused)?.id;
     list.replaceChildren(...setup.map((s) => {

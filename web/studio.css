@@ -130,20 +130,6 @@
 .tst .soon{margin-top:18px;padding:16px 18px;border-radius:18px;background:rgb(255 255 255/.08);color:rgb(255 255 255/.8);font-size:15px}
 .tst .soon a,.tst .say a{color:var(--warm);text-decoration:underline;text-underline-offset:3px}
 .tst .stage{overflow:hidden}
-.tst dialog{width:min(520px,calc(100vw - 32px));max-height:calc(100dvh - 32px);margin:auto;border:0;border-radius:28px;padding:30px;background:#fff;color:var(--ink)}
-.tst dialog::backdrop{background:rgb(0 0 0/.7)}
-.tst dialog h2{margin:0;font-size:30px;letter-spacing:-.03em;line-height:1.1}
-.tst dialog p{margin-top:12px;color:var(--soft)}
-.tst dialog ol{display:grid;gap:12px;margin:20px 0;counter-reset:n}
-.tst dialog li{display:flex;gap:12px}
-.tst dialog li::before{counter-increment:n;content:counter(n);flex:none;width:28px;height:28px;border-radius:50%;background:var(--field);display:grid;place-items:center;font-size:14px;font-weight:600}
-.tst dialog .acts{margin-top:20px}
-.tst dialog .btn.line{color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
-.tst dialog .btn.line:hover{background:var(--field)}
-.tst dialog .allow{display:flex;gap:12px;margin-top:18px;padding:16px;border-radius:16px;background:#fdf6f3}
-.tst dialog .allow input{width:20px;height:20px;margin-top:3px;accent-color:var(--go);flex:none}
-.tst dialog progress{display:block;width:100%;height:8px;margin-top:20px;accent-color:var(--go)}
-.tst dialog .bad{color:#b3261e}
 
 /* The chats (web/chat.js): all ideas, the conversation, and the Playdeck next to it */
 .tst .studio .wrap{max-width:1520px}
@@ -249,27 +235,55 @@
 .tst .connect summary{min-height:32px;color:var(--warm);cursor:pointer}
 .tst .connect .again{display:flex;flex-wrap:wrap;gap:10px}
 .tst .connect .again .btn{margin-top:14px}
-/* Uploading an app with live data (web/studio.js) */
-.tst dialog #st-trail{display:grid;gap:12px;margin:20px 0 0;padding:0;list-style:none}
-.tst dialog #st-trail[hidden]{display:none}
-.tst dialog #st-trail li{align-items:center;color:var(--soft)}
-.tst dialog #st-trail li::before{content:"";width:22px;height:22px;box-sizing:border-box;counter-increment:none}
-.tst dialog #st-trail .now{color:var(--ink);font-weight:500}
-.tst dialog #st-trail .now::before{background:none;border:3px solid var(--field);border-top-color:var(--go);animation:st-round 1s linear infinite}
-.tst dialog #st-trail .done{color:var(--ink)}
-.tst dialog #st-trail .done::before{content:"\2713";background:#1f8a43;color:#fff;font-size:13px}
-.tst dialog #st-trail .bad::before{content:"!";background:#b3261e;color:#fff;font-size:13px}
-.tst dialog small{display:block;margin-top:14px;font-size:12px;color:var(--soft)}
-.tst dialog small:empty{display:none}
-.tst dialog .nets{display:grid;gap:8px;max-height:232px;margin-top:16px;overflow:auto}
-.tst dialog .nets button{display:flex;flex:none;align-items:center;gap:10px;min-height:48px;padding:0 16px;border:0;border-radius:14px;background:var(--field);color:var(--ink);font-size:16px;text-align:left}
-.tst dialog .nets button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--go)}
-.tst dialog .nets span{margin-left:auto;font-size:14px;color:var(--soft)}
-.tst dialog [data-up=wifi] label{display:block;margin-top:16px;font-weight:500}
-.tst dialog [data-up=wifi] label[hidden]{display:none}
-.tst dialog [data-up=wifi] label input:not([type=checkbox]){display:block;width:100%;min-height:48px;margin-top:6px;padding:0 16px;border:0;border-radius:14px;background:var(--field);font-size:16px}
-.tst dialog [data-up=wifi] .see{display:flex;align-items:center;gap:10px;margin-top:10px;min-height:32px;font-weight:400}
-.tst dialog .see input{width:20px;height:20px;margin:0;accent-color:var(--go)}
+/* The upload (web/studio.js): the last card in the chat, in the same clothes as the accounts above it */
+.tst .up{flex:none;padding:22px;border-radius:24px;background:#1d1d1f;box-shadow:inset 0 0 0 1px rgb(255 255 255/.16)}
+.tst .up:focus-visible{outline-offset:-2px}
+.tst .up h3{font-size:20px;letter-spacing:-.02em;line-height:1.2}
+.tst .up p{margin-top:6px;font-size:15px;color:#a1a1a6}
+.tst .up a{color:var(--warm)}
+.tst .up p b{color:#fff;font-weight:500}
+.tst .up .fine,.tst .up small{display:block;margin-top:10px;font-size:13px;line-height:1.45;color:#a1a1a6}
+.tst .up small:empty{display:none}
+.tst .up .acts{align-items:center;margin-top:16px}
+.tst .up .btn{padding-inline:20px}
+.tst .up .link{min-height:44px;padding:0 6px;border:0;background:none;color:#a1a1a6;font-size:15px}
+.tst .up .link:hover{color:#fff}
+.tst .up .allow{display:flex;gap:12px;margin-top:14px;padding:14px;border-radius:14px;background:#000;font-size:15px;color:#a1a1a6}
+.tst .up .allow b{color:#fff;font-weight:500}
+.tst .up .allow input,.tst .up .see input{flex:none;width:20px;height:20px;margin:2px 0 0;accent-color:var(--go)}
+.tst .up progress{display:block;width:100%;height:6px;margin-top:16px;border:0;border-radius:6px;overflow:hidden;appearance:none;background:rgb(255 255 255/.16)}
+.tst .up progress::-webkit-progress-bar{background:rgb(255 255 255/.16)}
+.tst .up progress::-webkit-progress-value{border-radius:6px;background:var(--warm);transition:width .2s}
+.tst .up progress:indeterminate{animation:beat 1s infinite alternate}
+.tst #st-up-note{color:#fff}
+.tst #st-up-note.bad{color:#ff8a70}
+.tst #st-trail{display:grid;gap:10px;margin:14px 0 4px}
+.tst #st-trail li{display:flex;align-items:center;gap:12px;color:#a1a1a6}
+.tst #st-trail li::before{content:"";flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 2px #6e6e73;font-size:12px;font-weight:600;color:#000}
+.tst #st-trail .now,.tst #st-trail .done,.tst #st-trail .bad{color:#fff}
+.tst #st-trail .now::before{box-shadow:none;border:3px solid rgb(255 255 255/.2);border-top-color:var(--warm);animation:st-round 1s linear infinite}
+.tst #st-trail .done::before{content:"\2713";background:#30d158;box-shadow:none}
+.tst #st-trail .bad::before{content:"!";background:#ff6961;box-shadow:none}
+.tst .up .nets{display:grid;gap:8px;max-height:232px;margin-top:14px;overflow:auto;scrollbar-width:thin;scrollbar-color:rgb(255 255 255/.24) transparent}
+.tst .up .nets:empty{display:none}
+.tst .up .nets button{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 16px;border:0;border-radius:14px;background:#000;color:#fff;text-align:left}
+.tst .up .nets button:hover{background:#2c2c2e}
+.tst .up .nets button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--warm)}
+.tst .up .nets span{margin-left:auto;font-size:13px;color:#a1a1a6}
+.tst .up label:not(.allow){display:block;margin-top:14px;font-size:15px;font-weight:500}
+.tst .up label input:not([type=checkbox]){display:block;width:100%;min-height:46px;margin-top:6px;padding:0 16px;border:0;border-radius:14px;background:#000;color:#fff;box-shadow:inset 0 0 0 1px rgb(255 255 255/.32);font-size:16px}
+.tst .up label.see{display:flex;align-items:center;gap:10px;min-height:32px;margin-top:10px;font-weight:400;color:#a1a1a6}
+/* While an app is sent, a warm light runs down the cable in the photo. */
+.tst .photo::after{content:"";position:absolute;left:79.05%;top:0;width:3.6%;height:32.4%;opacity:0;pointer-events:none;mix-blend-mode:multiply;background:linear-gradient(transparent,var(--warm) 45%,var(--go) 60%,transparent) 0 -100%/100% 60% no-repeat}
+.tst .sending .photo::after{opacity:1;animation:st-cable 1.1s linear infinite}
+@keyframes st-cable{from{background-position:0 -160%}to{background-position:0 260%}}
+/* Under the Playdeck: small things only */
+.tst .result{display:flex;flex-wrap:wrap;gap:0 22px;max-width:600px;margin:0 auto;padding:0;border:0}
+.tst .quick{display:flex;flex-wrap:wrap;align-items:center;gap:0 22px}
+.tst .quick button,.tst .code summary{min-height:44px;padding:0;border:0;background:none;color:#a1a1a6;font-size:15px;line-height:44px}
+.tst .quick #st-use{color:var(--warm);font-weight:500}
+.tst .quick button:hover,.tst .code summary:hover{color:#fff}
+.tst .code{margin:0}
+.tst .code[open]{flex:1 0 100%}
 @keyframes st-round{to{transform:rotate(1turn)}}
-@media (prefers-reduced-motion:reduce){.tst dialog #st-trail .now::before{animation:none}}
 @media (max-width:480px){.tst .connect form{flex-wrap:wrap}.tst .connect form .btn{width:100%}.tst .connect input,.tst .connect select{flex:1 0 100%}}
