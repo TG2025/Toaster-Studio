@@ -59,9 +59,9 @@ async function headers(extra) {
 function quota(d) {
   if (!d || typeof d.remaining !== 'number') return;
   signedIn = !!d.signedIn;
-  const parts = signedIn && typeof d.slices === 'number' ? [d.slices + (d.slices === 1 ? ' credit' : ' credits')] : [];
-  parts.push(d.remaining > 0 ? d.remaining + (d.remaining === 1 ? ' free try' : ' free tries') + ' left today' : 'No free tries left today');
-  $('left').textContent = parts.join(' · ');
+  // One thing at a time: credits when there are any, otherwise the free tries.
+  const n = signedIn && d.slices > 0 ? d.slices : 0, free = d.remaining > 0 ? d.remaining : 0;
+  $('left').textContent = n ? n.toLocaleString('en') + (n === 1 ? ' credit' : ' credits') : free ? free + (free === 1 ? ' free try' : ' free tries') + ' left today' : 'No free tries left today';
 }
 async function api(body) {
   const r = await fetch(API + '/generate', { method: 'POST', headers: await headers({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
@@ -171,14 +171,13 @@ const run = (t) => {
 };
 demoGo.onclick = () => { if (!demo) play(Math.max(0, starters.slice(0, DEMOS.length).indexOf(now))); else { demo.paused = !demo.paused; goes(); } };
 new IntersectionObserver((e) => { seen = e[e.length - 1].intersectionRatio > .3; }, { threshold: [0, .3, .6] }).observe(root.querySelector('.case'));
-['pointerdown', 'click', 'keydown', 'wheel'].forEach((t) => $('deck').addEventListener(t, (e) => { if (e.target.closest('.key,.knob,.knobs') && !(t === 'keydown' && e.key === 'Tab')) halt(); }, { capture: true, passive: true }));
+['pointerdown', 'click', 'keydown', 'wheel'].forEach((t) => $('deck').addEventListener(t, (e) => { if (e.target.closest('.key,.knob') && !(t === 'keydown' && e.key === 'Tab')) halt(); }, { capture: true, passive: true }));
 {
   const about = root.querySelector('.show .result');
   about.addEventListener('pointerenter', () => { reading = true; }); about.addEventListener('pointerleave', () => { reading = false; });
   ['click', 'focusin'].forEach((t) => about.addEventListener(t, halt, true));
 }
 
-$('ccw').onclick = () => turn(-1); $('cw').onclick = () => turn(1); $('push').onclick = push;
 $('restart').onclick = () => { if (now) { now.saved = ''; if (now.own) chats.keep(); halt(); load(now); draw(); } };
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(now.code); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Select it and copy'; } setTimeout(() => { $('copy').textContent = 'Copy the code'; }, 1800); };
 
@@ -374,13 +373,17 @@ const step = (s) => {
   steps.replaceChildren(...names.map((t, n) => el('li', { className: n < i || s === 'ready' ? 'done' : n === i ? 'now' : '', textContent: !n && s === 'fixing' ? 'Fixing something I found' : t })));
 };
 const kinds = el('div', { className: 'kinds' }), starts = el('div', { className: 'chips', id: 'st-starters' });
-const welcome = el('div', { className: 'us hello' }, kinds, el('p'), el('p', { className: 'fine', textContent: 'Or start from one of these:' }), starts);
+const welcome = el('div', { className: 'us hello' }, kinds, el('h3'), el('p'), starts);
+// A few examples at first, all of them after "More examples".
+const FIRST = ['weather', 'next-meeting', 'egg-timer']; let more = false;
 function draw(move) {
   const part = kind === 'part', c = chat, last = c?.talk?.at(-1), extra = [];
   if (!c) {
     kinds.hidden = !PRINT; if (PRINT) kinds.replaceChildren(...[['app', 'Playdeck app'], ['part', '3D add-on']].map(([k, t]) => { const b = button(t, () => fresh(k), ''); b.setAttribute('aria-pressed', kind === k); return b; }));
-    welcome.children[1].textContent = part ? 'What should I design? Say what it holds or does, and its size if you know it. You print it yourself.' : 'What should your Playdeck do? One sentence is enough. I make the app, you try it on the right, and then you ask for changes or ask me why something doesn’t work.';
-    starts.replaceChildren(...(part ? PARTS : starters).map((x) => button(x.name, () => open(x), ''))); extra.push(welcome);
+    welcome.children[1].textContent = part ? 'What should I design?' : 'What should your Playdeck do?';
+    welcome.children[2].textContent = part ? 'Say what it holds or does, and its size if you know it. You print it yourself.' : 'Describe it in one sentence, or start from an example.';
+    const all = part ? PARTS : starters, some = part || more ? all : all.filter((x) => FIRST.includes(x.id));
+    starts.replaceChildren(...some.map((x) => button(x.name, () => open(x), '')), ...(some.length < all.length ? [button('More examples', () => { more = true; draw(); starts.children[FIRST.length]?.focus({ preventScroll: true }); }, 'more')] : [])); extra.push(welcome);
   } else {
     if (working === c) extra.push(progress);
     else if (c.own && last?.who === 'you') extra.push(talk.row(c, { who: 'note', text: 'This stopped halfway, maybe because the page was closed.', again: !part || PRINT }));
@@ -388,7 +391,7 @@ function draw(move) {
     if (c.code && !part && c === now && working !== c) extra.push(wires.box);
   }
   talk.chat(c && !c.talk ? { ...c, talk: [{ who: 'app', name: c.name, text: c.about, code: c.code }] } : c, extra, move); talk.list(chats.all, chat, working);
-  $('title').textContent = c ? c.name : 'New chat'; $('chats').classList.remove('open'); $('all').setAttribute('aria-expanded', false); $('all').textContent = `Chats${chats.all.length ? ' (' + chats.all.length + ')' : ''}`;
+  $('title').textContent = c ? c.name : 'New chat'; $('new').hidden = !c; $('all').hidden = !chats.all.length; log.parentElement.classList.toggle('new', !c); log.parentElement.firstElementChild.hidden = !c && !chats.all.length; $('chats').classList.remove('open'); $('all').setAttribute('aria-expanded', false); $('all').textContent = `Chats${chats.all.length ? ' (' + chats.all.length + ')' : ''}`;
   $('show-app').hidden = part; $('show-part').hidden = !part; $('result').hidden = !now || (!!c && c !== now); $('part-result').hidden = !part || !c || part3d !== c;
   $('ask').hidden = part && !PRINT;
   $('idea-label').textContent = c ? 'Your message' : part ? 'What should we make?' : 'What should your Playdeck do?';
@@ -440,6 +443,9 @@ function grow() { const i = $('idea'); i.style.height = 'auto'; i.style.height =
 $('idea').value = get('draft', ''); $('idea').oninput = () => { grow(); if (!chat) put('draft', $('idea').value); };
 $('idea').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('ask').requestSubmit(); } };
 $('new').onclick = () => { halt(); fresh(); };
+const shutList = () => { $('chats').classList.remove('open'); $('all').setAttribute('aria-expanded', false); };
+document.addEventListener('pointerdown', (e) => { if (!$('chats').contains(e.target) && !$('all').contains(e.target)) shutList(); });
+$('chats').addEventListener('keydown', (e) => { if (e.key === 'Escape') { shutList(); $('all').focus(); } });
 $('all').onclick = () => { $('chats').style.top = log.parentElement.offsetTop + 'px'; $('all').setAttribute('aria-expanded', $('chats').classList.toggle('open')); };
 
 // ---- idea to part: the API answers with OpenSCAD, this browser builds it ----

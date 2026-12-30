@@ -82,9 +82,6 @@
 .tst .demo-now button::before{content:"";position:absolute;inset:14px 13px 14px 16px;background:#fff;clip-path:polygon(0 0,100% 50%,0 100%)}
 .tst .demo-now button.on::before{inset:15px;clip-path:polygon(0 0,34% 0,34% 100%,0 100%,0 0,66% 0,100% 0,100% 100%,66% 100%,66% 0)}
 @media(max-width:480px){.tst .demo-now p{font-size:18px}.tst .demo-apps{gap:8px}.tst .demo-apps button{font-size:12px}}
-.tst .knobs{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:18px}
-.tst .knobs button{min-height:44px;padding:0 16px;border:0;border-radius:99px;background:rgb(255 255 255/.12);color:#fff;font-size:14px}
-.tst .knobs button:hover{background:rgb(255 255 255/.2)}
 .tst .pressed{min-height:24px;margin-top:12px;text-align:center;font-size:14px;color:var(--warm)}
 .tst .result{margin-top:14px;padding-top:22px;border-top:1px solid rgb(255 255 255/.18)}
 .tst .result h2{margin:0;font-size:26px;letter-spacing:-.02em}
@@ -133,7 +130,6 @@
 .tst .soon{margin-top:18px;padding:16px 18px;border-radius:18px;background:rgb(255 255 255/.08);color:rgb(255 255 255/.8);font-size:15px}
 .tst .soon a,.tst .say a{color:var(--warm);text-decoration:underline;text-underline-offset:3px}
 .tst .stage{overflow:hidden}
-.tst .knobs{margin-top:6px}
 .tst dialog{width:min(520px,calc(100vw - 32px));max-height:calc(100dvh - 32px);margin:auto;border:0;border-radius:28px;padding:30px;background:#fff;color:var(--ink)}
 .tst dialog::backdrop{background:rgb(0 0 0/.7)}
 .tst dialog h2{margin:0;font-size:30px;letter-spacing:-.03em;line-height:1.1}
@@ -151,9 +147,9 @@
 
 /* The chats (web/chat.js): all ideas, the conversation, and the Playdeck next to it */
 .tst .studio .wrap{max-width:1520px}
-.tst .desk{position:relative;display:grid;grid-template-columns:208px minmax(360px,5fr) minmax(0,8fr);gap:0 28px;align-items:start;margin-top:28px}
-.tst .chats{display:flex;flex-direction:column;gap:12px;height:min(740px,calc(100dvh - 90px));min-height:540px}
-.tst .chats .btn{width:100%}
+.tst .desk{position:relative;display:grid;grid-template-columns:minmax(340px,5fr) minmax(0,8fr);gap:0 36px;align-items:start;margin-top:28px}
+.tst .chats{position:absolute;z-index:3;display:none;flex-direction:column;gap:12px;width:min(300px,80vw);max-height:520px;margin:58px 0 0 12px;padding:14px;border-radius:20px;background:#2c2c2e;box-shadow:0 20px 60px #000}
+.tst .chats.open{display:flex}
 .tst .chats ul{flex:1;overflow:auto;display:grid;gap:4px;align-content:start;margin:0 -8px;scrollbar-width:thin;scrollbar-color:rgb(255 255 255/.24) transparent}
 .tst .chats li{position:relative}
 .tst .chats .open{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;padding:7px 34px 7px 8px;border:0;border-radius:14px;background:none;color:#fff;text-align:left}
@@ -170,8 +166,8 @@
 .tst .chats .fine{font-size:13px;color:#a1a1a6}
 .tst .talk{position:relative;display:flex;flex-direction:column;height:min(740px,calc(100dvh - 90px));min-height:540px;border-radius:28px;background:#111113;box-shadow:inset 0 0 0 1px rgb(255 255 255/.14);overflow:hidden}
 .tst .talk header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:58px;padding:0 20px;border-bottom:1px solid rgb(255 255 255/.12)}
-.tst .talk header h2{margin:0;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tst .talk header button{display:none;flex:none;min-height:44px;padding:0 6px;border:0;background:none;color:var(--warm);font-weight:500}
+.tst .talk header h2{flex:1;margin:0;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tst .talk header button{flex:none;min-height:44px;padding:0 6px;border:0;background:none;color:var(--warm);font-weight:500}
 .tst .log{position:relative;flex:1;display:flex;flex-direction:column;gap:16px;padding:20px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgb(255 255 255/.24) transparent}
 .tst .log>*{flex:none}
 .tst .log:focus-visible{outline-offset:-3px}
@@ -188,9 +184,13 @@
 .tst .tip small{display:block;margin-top:4px;font-size:12px;opacity:.75}
 .tst .tip .acts{margin-top:10px}
 .tst .tip .btn{min-height:40px;padding:0 16px;color:#fff;font-size:15px}
-.tst .hello{display:grid;gap:16px;max-width:none}
-.tst .hello p:not(.fine){font-size:18px;line-height:1.45}
-.tst .hello .fine,.tst .work .fine{font-size:14px;color:#a1a1a6}
+.tst .hello{display:grid;gap:10px;max-width:none;margin-block:auto}
+.tst .hello h3{font-size:clamp(28px,2.4vw,36px);line-height:1.1}
+.tst .hello p{font-size:17px;line-height:1.45;color:#a1a1a6}
+.tst .hello .chips{margin-top:14px}
+.tst .chips .more{box-shadow:none;padding-inline:8px;color:var(--warm)}
+.tst .talk.new{height:auto;min-height:420px;max-height:min(740px,calc(100dvh - 90px))}
+.tst .work .fine{font-size:14px;color:#a1a1a6}
 .tst .work .steps{margin:0}
 .tst .work .fine{margin-top:12px}
 .tst .kinds{display:flex;width:max-content;max-width:100%;padding:4px;border-radius:99px;background:rgb(255 255 255/.12)}
@@ -201,19 +201,13 @@
 .tst .talk .ask label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .tst .talk .ask textarea{margin:0;padding:4px 0;min-height:0;max-height:180px;color-scheme:dark;font-size:17px}
 .tst .show{position:sticky;top:20px}
-@media(max-width:1240px){
-.tst .desk{grid-template-columns:minmax(340px,5fr) minmax(0,7fr)}
-.tst .talk header button{display:block}
-.tst .chats{position:absolute;z-index:3;display:none;width:min(300px,80vw);height:auto;min-height:0;max-height:520px;margin:58px 0 0 12px;padding:14px;border-radius:20px;background:#2c2c2e;box-shadow:0 20px 60px #000}
-.tst .chats.open{display:flex}
-.tst .chats .off{opacity:1}
-}
+@media(hover:none){.tst .chats .off{opacity:1}}
 @media(max-width:900px){
 .tst .desk{grid-template-columns:minmax(0,1fr);gap:24px}
 .tst .show{display:contents}
 .tst #st-show-app,.tst #st-show-part{display:contents}
 .tst .deck,.tst .stage{order:-1}
-.tst .talk{height:auto;min-height:0;max-height:none}
+.tst .talk,.tst .talk.new{height:auto;min-height:0;max-height:none}
 .tst .log{max-height:none;min-height:180px;padding:16px}
 }
 /* Connect your app (web/connect.js) */
