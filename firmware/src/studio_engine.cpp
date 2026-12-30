@@ -8,6 +8,7 @@
 #include <duktape.h>
 #include "studio_fonts.h"
 #include "studio_icons.h"
+#include "studio_net.h"
 
 static const int W = STUDIO_W, H = STUDIO_H;
 
@@ -620,7 +621,19 @@ static const duk_function_list_entry TIME[] = {{"ms", tMs, 0}, {"clock", tClock,
 static const duk_function_list_entry STORE[] = {{"get", stGet, 2}, {"set", stSet, 2}, {nullptr, nullptr, 0}};
 static const duk_function_list_entry KEYS[] = {{"send", kSend, 1}, {"media", kMedia, 1}, {nullptr, nullptr, 0}};
 
-struct LoadArgs { const char* code; size_t len; const char* saved; };
+// net.* and setup.* are JavaScript, the same text as in the browser (runtime/net.js). It needs these three functions.
+static duk_ret_t nSend(duk_context* ctx) {
+  int id = duk_to_int(ctx, 0);
+  if (!In::host(In::of(ctx)).net(id, duk_safe_to_string(ctx, 1))) {
+    duk_push_heap_stash(ctx);
+    duk_push_int(ctx, id);
+    duk_put_prop_string(ctx, -2, "refused");
+  }
+  return 0;
+}
+static duk_ret_t nTouched(duk_context* ctx) { duk_push_boolean(ctx, In::input(In::of(ctx))); return 1; }
+
+struct LoadArgs { const char* code; size_t len; const char* saved; const char* setup; };
 
 static duk_ret_t decode(duk_context* ctx, void*) { duk_json_decode(ctx, -1); return 1; }
 
@@ -648,6 +661,23 @@ static duk_ret_t loadApp(duk_context* ctx, void* u) {
   duk_put_prop_string(ctx, -2, "store");
   duk_pop(ctx);
 
+  duk_push_heap_stash(ctx);
+  duk_push_string(ctx, STUDIO_NET);
+  duk_push_string(ctx, "net.js");
+  duk_compile(ctx, DUK_COMPILE_EVAL | DUK_COMPILE_STRICT);
+  duk_call(ctx, 0);
+  duk_push_c_function(ctx, nSend, 2);
+  duk_push_c_function(ctx, tMs, 0);
+  duk_push_c_function(ctx, nTouched, 0);
+  duk_push_string(ctx, a->setup && *a->setup ? a->setup : "{}");
+  if (duk_safe_call(ctx, decode, nullptr, 1, 1) != DUK_EXEC_SUCCESS) { duk_pop(ctx); duk_push_object(ctx); }
+  duk_push_false(ctx);
+  duk_call(ctx, 5);
+  duk_get_prop_string(ctx, -1, "net"); duk_put_global_string(ctx, "net");
+  duk_get_prop_string(ctx, -1, "setup"); duk_put_global_string(ctx, "setup");
+  duk_put_prop_string(ctx, -2, "link");
+  duk_pop(ctx);
+
   duk_push_lstring(ctx, a->code, a->len);
   duk_push_string(ctx, "app.js");
   duk_compile(ctx, DUK_COMPILE_STRICT);
@@ -662,7 +692,7 @@ static duk_ret_t loadApp(duk_context* ctx, void* u) {
 }
 
 // ---------------------------------------------------------------------------
-bool StudioEngine::load(const char* code, size_t len, const char* saved, bool keysAllowed) {
+bool StudioEngine::load(const char* code, size_t len, const char* saved, bool keysAllowed, const char* setup) {
   stop();
   error_[0] = 0;
   line_ = 0;
@@ -679,7 +709,7 @@ bool StudioEngine::load(const char* code, size_t len, const char* saved, bool ke
   duk_context* ctx = duk_create_heap(In::alloc, In::resize, In::release, this, nullptr);
   if (!ctx) { snprintf(error_, sizeof(error_), "not enough memory"); return false; }
   ctx_ = ctx;
-  LoadArgs a = {code, len, saved};
+  LoadArgs a = {code, len, saved, setup};
   deadline_ = host_.millis() + STUDIO_START_MS;
   timing_ = true;
   int rc = duk_safe_call(ctx, loadApp, &a, 0, 1);
@@ -722,6 +752,45 @@ bool StudioEngine::call(const char* name, int argc, const int* args, bool input)
   return true;
 }
 
+struct NetArgs { const char* name; int id; const char* json; };
+static duk_ret_t callNet(duk_context* ctx, void* u) {
+  NetArgs* a = (NetArgs*)u;
+  duk_push_heap_stash(ctx);
+  duk_get_prop_string(ctx, 0, "link");
+  duk_push_string(ctx, a->name);
+  if (!a->json) {
+    duk_call_prop(ctx, 1, 0);
+    duk_pop(ctx);
+    if (!duk_get_prop_string(ctx, 0, "refused")) return 0;  // the host had no room: tell the app, it tries again later
+    a->id = duk_to_int(ctx, -1);
+    duk_del_prop_string(ctx, 0, "refused");
+    duk_set_top(ctx, 2);
+    duk_push_string(ctx, "done");
+    a->json = "{\"error\":\"busy\"}";
+  }
+  duk_push_int(ctx, a->id);
+  duk_push_string(ctx, a->json);
+  if (duk_safe_call(ctx, decode, nullptr, 1, 1) != DUK_EXEC_SUCCESS || !duk_is_object(ctx, -1)) {
+    duk_pop(ctx);
+    duk_push_string(ctx, "{\"error\":\"failed\"}");
+    duk_json_decode(ctx, -1);
+  }
+  duk_call_prop(ctx, 1, 2);
+  return 0;
+}
+bool StudioEngine::netCall(const char* name, int id, const char* json) {
+  if (!ctx_) return false;
+  NetArgs a = {name, id, json};
+  deadline_ = host_.millis() + STUDIO_CALL_MS;
+  timing_ = true;
+  int rc = duk_safe_call((duk_context*)ctx_, callNet, &a, 0, 1);
+  timing_ = false;
+  if (rc != DUK_EXEC_SUCCESS) { fail(); return false; }
+  duk_set_top((duk_context*)ctx_, 0);
+  return true;
+}
+bool StudioEngine::reply(int id, const char* json) { return netCall("done", id, json); }
+
 // Keep the message and the line, then drop the app.
 void StudioEngine::fail() {
   duk_context* ctx = (duk_context*)ctx_;
@@ -749,5 +818,5 @@ bool StudioEngine::press() { return call("press", 0, nullptr, true); }
 bool StudioEngine::frame(uint32_t ms) {
   int t = (int)ms;
   now_ += ms;
-  return call("tick", 1, &t, false) && call("draw", 0, nullptr, false);
+  return netCall("tick", 0, nullptr) && call("tick", 1, &t, false) && call("draw", 0, nullptr, false);
 }

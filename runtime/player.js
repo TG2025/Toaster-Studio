@@ -1,8 +1,10 @@
 // The virtual Playdeck: runs an app in a locked-down Web Worker and paints its screen on a canvas.
-//   var deck = new PlaydeckPlayer(canvas, { sources: [fontsJs, iconsJs, runtimeJs], onEvent: function (e) {} });
-//   deck.load(code, savedStore); deck.key(1, true); deck.turn(1); deck.press(); deck.stop();
+//   var deck = new PlaydeckPlayer(canvas, { sources: [fontsJs, iconsJs, netJs, runtimeJs], onEvent: function (e) {} });
+//   deck.load(code, savedStore, true, setupJson, live);  live: requests go out as events and are answered with deck.reply(id, answer);
+//                                                     without it the app gets its own example data
+//   deck.key(1, true); deck.turn(1); deck.press(); deck.stop();
 //   deck.paused = true holds the app still; deck.speed = 600 lets time run that much faster. load() sets both back.
-// Events: {type:'ready',name} {type:'error',message,line} {type:'keys',kind,what} {type:'save',text} {type:'log',text}
+// Events: {type:'ready',name} {type:'error',message,line} {type:'keys',kind,what} {type:'save',text} {type:'log',text} {type:'net',id,request}
 (function (root) {
   // Runs inside the worker, before anything else: no network, no storage, no way to build new code from text.
   function worker() {
@@ -28,16 +30,18 @@
         if (d.type === 'check') send({ type: 'checked', result: PlaydeckCheck.run(d.code) });
         else if (d.type === 'load') {
           keysAllowed = d.keysAllowed !== false;
-          var next = PlaydeckRuntime.create({
+          var host = {
             keysAllowed: keysAllowed,
             keys: function (kind, what) { send({ type: 'keys', kind: kind, what: what }); },
             save: function (text) { send({ type: 'save', text: text }); },
             log: function (text) { send({ type: 'log', text: text.slice(0, 200) }); }
-          });
-          var info = next.load(d.code, d.saved); deck = next;
-          send({ type: 'ready', name: info.name });
+          };
+          if (d.live) host.net = function (id, request) { send({ type: 'net', id: id, request: request }); };
+          var next = PlaydeckRuntime.create(host), info = next.load(d.code, d.saved, d.setup); deck = next;
+          send({ type: 'ready', name: info.name, setup: info.setup });
         } else if (deck) {
           if (d.type === 'key') deck.key(d.n, d.down); else if (d.type === 'turn') deck.turn(d.d); else if (d.type === 'press') deck.press();
+          else if (d.type === 'reply') deck.reply(d.id, d.answer);
           else if (d.type === 'frame') { for (var i = 1; i < d.times; i++) deck.frame(d.ms, true); deck.frame(d.ms); var out = deck.picture(); send({ type: 'frame', pixels: out }, [out.buffer]); }
         }
       } catch (e) { fail(e); }
@@ -51,7 +55,7 @@
     this.url = URL.createObjectURL(new Blob(options.sources.concat(['(' + worker + ')();']), { type: 'text/javascript' }));
     this.ctx.fillRect(0, 0, 320, 240);
   }
-  // Plays an app with every key before anyone sees it. sources: acorn, fonts.js, icons.js, runtime.js and workflow/check.js.
+  // Plays an app with every key before anyone sees it. sources: acorn, fonts.js, icons.js, net.js, runtime.js and workflow/check.js.
   PlaydeckPlayer.check = function (sources, code) {
     return new Promise(function (done) {
       var url = URL.createObjectURL(new Blob(sources.concat(['(' + worker + ')();']), { type: 'text/javascript' })), w = new Worker(url);
@@ -77,7 +81,7 @@
     return '';
   };
   PlaydeckPlayer.prototype = {
-    load: function (code, saved, keysAllowed) {
+    load: function (code, saved, keysAllowed, setup, live) {
       var me = this;
       this.stop();
       var w = this.worker = new Worker(this.url);
@@ -90,7 +94,7 @@
         me.on(e.data);
       };
       w.onerror = function (e) { e.preventDefault(); if (w !== me.worker) return; me.stop(); me.on({ type: 'error', message: e.message, line: 0 }); };
-      w.postMessage({ type: 'load', code: code, saved: saved || '', keysAllowed: keysAllowed });
+      w.postMessage({ type: 'load', code: code, saved: saved || '', keysAllowed: keysAllowed, setup: setup || '', live: !!live });
       this.timer = setInterval(function () {
         if (me.paused) { me.last = 0; return; }
         var t = Date.now();
@@ -103,6 +107,7 @@
     key: function (n, down) { this.send({ type: 'key', n: n, down: down }); },
     turn: function (d) { this.send({ type: 'turn', d: d }); },
     press: function () { this.send({ type: 'press' }); },
+    reply: function (id, answer) { this.send({ type: 'reply', id: id, answer: answer }); },
     stop: function () { clearInterval(this.timer); if (this.worker) this.worker.terminate(); this.worker = null; },
     paint: function (pixels) { this.ctx.putImageData(new ImageData(pixels, 320, 240), 0, 0); }
   };

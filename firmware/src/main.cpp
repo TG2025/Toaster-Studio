@@ -7,7 +7,8 @@
  *   studio_engine   runs an app and draws its screen
  *   apps            keeps the apps in flash
  *   usb_keys        shortcuts and media keys
- *   net_time        the clock
+ *   net_time        Wi-Fi and the clock
+ *   live            live data for apps, over https
  *   main            screen, menu and the USB commands (runtime/install.js is the other side)
  */
 #include <Arduino.h>
@@ -17,7 +18,9 @@
 #include "apps.h"
 #include "config.h"
 #include "input.h"
+#include "live.h"
 #include "net_time.h"
+#include <WiFi.h>
 #include "studio_engine.h"
 #include "usb_flash.h"
 #include "usb_keys.h"
@@ -26,7 +29,10 @@
 #define FW_VERSION "dev"
 #endif
 
-SET_LOOP_TASK_STACK_SIZE(32 * 1024);  // the JavaScript compiler needs a deep stack
+// The JavaScript compiler needs a deep stack, running an app doesn't. So an app is loaded in a task of its own that is gone
+// before Wi-Fi starts: the Playdeck has about 100 KB for the app, Wi-Fi and https together.
+SET_LOOP_TASK_STACK_SIZE(18 * 1024);
+static const uint32_t LOAD_STACK = 32 * 1024;
 
 static LGFX tft;
 static LGFX_Sprite canvas(&tft);              // the menu draws with this, into the same screen
@@ -58,22 +64,24 @@ struct Device : StudioHost {
     memory = json;
   }
   void log(const char* text) override { Serial.printf("@log %s\n", text); }
+  bool net(int id, const char* request) override { return liveSend(id, request); }
 };
 static Device device;
 static StudioEngine engine(device, screen);
 
 // The menu draws in RGB332; an app has its own list of colors. Sent in strips, so the converted pixels need little memory.
 static void show() {
+  static const int ROWS = 8;
   if (mode != APP) { tft.pushImage(0, 0, STUDIO_W, STUDIO_H, (lgfx::rgb332_t*)screen); return; }
-  static uint16_t strip[STUDIO_W * 16];
+  static uint16_t strip[STUDIO_W * ROWS];
   uint16_t colors[256];
   const uint16_t* pal = engine.palette();
   for (int i = 0; i < 256; i++) colors[i] = pal[i] >> 8 | pal[i] << 8;  // the display wants the high byte first
   tft.startWrite();
-  for (int y = 0; y < STUDIO_H; y += 16) {
+  for (int y = 0; y < STUDIO_H; y += ROWS) {
     const uint8_t* from = screen + y * STUDIO_W;
-    for (int i = 0; i < STUDIO_W * 16; i++) strip[i] = colors[from[i]];
-    tft.pushImage(0, y, STUDIO_W, 16, (lgfx::swap565_t*)strip);
+    for (int i = 0; i < STUDIO_W * ROWS; i++) strip[i] = colors[from[i]];
+    tft.pushImage(0, y, STUDIO_W, ROWS, (lgfx::swap565_t*)strip);
   }
   tft.endWrite();
 }
@@ -87,6 +95,7 @@ static void flushMemory(bool now) {
 static void openMenu() {
   flushMemory(true);
   engine.stop();
+  liveOpen(false);
   list = appsList();
   picked = 0;
   for (size_t i = 0; i < list.size(); i++) if (list[i].id == current.id) picked = i;
@@ -97,11 +106,26 @@ static void openMenu() {
 static void stopped() {
   Serial.printf("@stopped %d %s\n", engine.errorLine(), engine.error());
   flushMemory(true);
+  liveOpen(false);
   mode = STOPPED;
   redraw = true;
 }
 
 static bool wantsClock = false;
+
+struct Loading { const String &code, &saved, &filled; bool keys, ok; TaskHandle_t who; };
+static void loadTask(void* u) {
+  Loading* l = (Loading*)u;
+  l->ok = engine.load(l->code.c_str(), l->code.length(), l->saved.c_str(), l->keys, l->filled.c_str());
+  xTaskNotifyGive(l->who);
+  vTaskDelete(nullptr);
+}
+static bool loadApp(const String& code, const String& saved, const String& filled, bool keys) {
+  Loading l = {code, saved, filled, keys, false, xTaskGetCurrentTaskHandle()};
+  if (xTaskCreatePinnedToCore(loadTask, "load", LOAD_STACK, &l, 1, nullptr, xPortGetCoreID()) != pdPASS) return false;
+  ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+  return l.ok;
+}
 
 static bool startApp(const String& id) {
   flushMemory(true);
@@ -112,11 +136,13 @@ static bool startApp(const String& id) {
   appsSetLast(id);
   mode = APP;
   crashMark = STARTING;
-  String code = appsCode(id), saved = appsMemory(id);
+  String code = appsCode(id), saved = appsMemory(id), filled = appsSetup(id);
   wantsClock = code.indexOf("clock") >= 0;
-  if (!engine.load(code.c_str(), code.length(), saved.c_str(), a.keys)) stopped();
+  liveOpen(false);
+  if (!loadApp(code, saved, filled, a.keys)) stopped();
   else Serial.printf("@started %s\n", id.c_str());
   crashMark = 0;
+  if (mode == APP && code.indexOf("net.") >= 0) liveOpen(true);
   return true;
 }
 
@@ -192,11 +218,18 @@ static void menuInput(const InputEvent& e) {
 //   hello                                  @studio <version> <free memory> <number of apps>
 //   list                                   @app <id> <keys 0|1> <name>, then @ok
 //   put <id> <bytes> <crc32> <keys> <name> then lines "d <up to 512 bytes>", then "end"
+//   conf <id> <bytes> <crc32>              what the person filled in for that app, JSON; then "d" and "end"
 //   run <id>   remove <id>   menu
 //   time <utc seconds> <minutes east of utc>
 //   wifi <name> <password>
+//   scan                                   @wifi <signal> <locked 0|1> <name>, then @ok
+//   mem                                    @mem <free> <least ever free> <largest piece> <stack never used>, then @ok
+//   net                                    @net <none|connecting|ok|failed> <signal> <name>, then @ok. Switches Wi-Fi on for a while
+//   live <address> <pass>                  the Live server and this Playdeck's pass, not base64
 // ---------------------------------------------------------------------------
 static AppInfo incoming;
+static bool incomingConf = false;
+static uint32_t wifiTest = 0;
 static uint8_t* incomingCode = nullptr;
 static size_t incomingLen = 0, incomingGot = 0;
 static uint32_t incomingCrc = 0;
@@ -220,6 +253,14 @@ static bool decodeText(const char* s, String& out) {
   return true;
 }
 
+static String encodeText(const String& s) {
+  char b[96];
+  size_t n = 0;
+  mbedtls_base64_encode((unsigned char*)b, sizeof(b), &n, (const unsigned char*)s.c_str(), s.length() > 64 ? 64 : s.length());
+  b[n] = 0;
+  return b;
+}
+
 static void command(char* line) {
   char* save;
   const char* c = strtok_r(line, " ", &save);
@@ -232,8 +273,19 @@ static void command(char* line) {
     return;
   } else if (!strcmp(c, "list")) {
     for (auto& a : appsList()) Serial.printf("@app %s %d %s\n", a.id.c_str(), a.keys, a.name.c_str());
+  } else if (!strcmp(c, "conf")) {
+    dropIncoming();
+    incoming.id = arg();
+    incomingLen = strtoul(arg(), nullptr, 10);
+    incomingCrc = strtoul(arg(), nullptr, 16);
+    incomingGot = 0;
+    incomingConf = true;
+    if (!appsValidId(incoming.id)) err = "bad app";
+    else if (!incomingLen || incomingLen > STUDIO_MAX_SETUP) err = "there is too much to fill in";
+    else if (!(incomingCode = (uint8_t*)malloc(incomingLen))) err = "not enough memory";
   } else if (!strcmp(c, "put")) {
     dropIncoming();
+    incomingConf = false;
     incoming.id = arg();
     incomingLen = strtoul(arg(), nullptr, 10);
     incomingCrc = strtoul(arg(), nullptr, 16);
@@ -253,9 +305,9 @@ static void command(char* line) {
     if (n == (size_t)-1) { dropIncoming(); err = "the transfer went wrong"; } else incomingGot += n;
   } else if (!strcmp(c, "end")) {
     if (!incomingCode || incomingGot != incomingLen || esp_rom_crc32_le(0, incomingCode, incomingLen) != incomingCrc) err = "the transfer went wrong";
-    else if (!appsWrite(incoming, incomingCode, incomingLen)) err = "couldn't save the app";
+    else if (incomingConf ? !appsSaveSetup(incoming.id, incomingCode, incomingLen) : !appsWrite(incoming, incomingCode, incomingLen)) err = "couldn't save the app";
     dropIncoming();
-    if (!err) startApp(incoming.id);
+    if (!err && !incomingConf) startApp(incoming.id);
   } else if (!strcmp(c, "run")) {
     if (!startApp(arg())) err = "no such app";
   } else if (!strcmp(c, "remove")) {
@@ -263,6 +315,8 @@ static void command(char* line) {
     if (mode != MENU && id == current.id) openMenu();
     if (!appsRemove(id)) err = "no such app";
     if (mode == MENU) openMenu();
+  } else if (!strcmp(c, "mem")) {
+    Serial.printf("@mem %u %u %u %u\n", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap(), (unsigned)ESP.getMaxAllocHeap(), (unsigned)uxTaskGetStackHighWaterMark(nullptr));
   } else if (!strcmp(c, "menu")) {
     openMenu();
   } else if (!strcmp(c, "time")) {
@@ -273,6 +327,21 @@ static void command(char* line) {
     String ssid, pw;
     if (!decodeText(arg(), ssid) || !ssid.length() || ssid.length() > 32 || !decodeText(arg(), pw) || pw.length() > 64) err = "bad Wi-Fi details";
     else timeSaveWifi(ssid, pw);
+  } else if (!strcmp(c, "scan")) {
+    if (WiFi.getMode() == WIFI_OFF) WiFi.mode(WIFI_STA);
+    int n = WiFi.scanNetworks();
+    for (int i = 0; i < n && i < 20; i++) if (WiFi.SSID(i).length()) Serial.printf("@wifi %d %d %s\n", (int)WiFi.RSSI(i), WiFi.encryptionType(i) != WIFI_AUTH_OPEN, encodeText(WiFi.SSID(i)).c_str());
+    WiFi.scanDelete();
+    if (!wifiTest) wifiTest = millis() | 1;
+    if (n < 0) err = "couldn't look for networks";
+  } else if (!strcmp(c, "net")) {
+    bool saved = wifiHold(WIFI_SETUP);
+    wifiTest = millis() | 1;
+    wl_status_t s = WiFi.status();
+    Serial.printf("@net %s %d %s\n", !saved ? "none" : s == WL_CONNECTED ? "ok" : s == WL_NO_SSID_AVAIL || s == WL_CONNECT_FAILED ? "failed" : "connecting", s == WL_CONNECTED ? (int)WiFi.RSSI() : 0, encodeText(timeWifi()).c_str());
+  } else if (!strcmp(c, "live")) {
+    String url = arg(), pass = arg();
+    if (!url.startsWith("https://") || url.length() > 120 || pass.length() < 20 || pass.length() > 400) err = "bad Live details"; else liveSave(url, pass);
   } else {
     err = "unknown command";
   }
@@ -313,6 +382,7 @@ void setup() {
   esp_reset_reason_t why = esp_reset_reason();
   bool crashed = why == ESP_RST_PANIC || why == ESP_RST_INT_WDT || why == ESP_RST_TASK_WDT || why == ESP_RST_WDT || (why != ESP_RST_POWERON && crashMark == STARTING);
   timeBegin();
+  liveBegin();
   crashMark = 0;
   Serial.printf("[studio] Studio Toaster %s, files %s, free heap %u, reset %d\n", FW_VERSION, files ? "ok" : "failed", (unsigned)ESP.getFreeHeap(), (int)why);
   if (crashed || !startApp(appsLast())) openMenu();
@@ -323,6 +393,14 @@ void loop() {
   usbFlashLoop();
   serialPoll();
   timeLoop(mode == APP && wantsClock);
+  if (wifiTest && millis() - wifiTest > 60000) {
+    wifiTest = 0;
+    wifiHold(WIFI_SETUP);
+    wifiDrop(WIFI_SETUP);
+  }
+  int answered;
+  String answer;
+  if (mode == APP && liveNext(answered, answer) && !engine.reply(answered, answer.c_str())) stopped();
   inputPoll();
   InputEvent e;
   while (inputNext(e)) {

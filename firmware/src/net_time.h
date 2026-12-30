@@ -1,8 +1,12 @@
-// The time for clock apps. The installer sets it over USB. With Wi-Fi saved, the Playdeck also asks the internet after
-// starting and once a day, and switches Wi-Fi off again in between.
+// Wi-Fi, and the time for clock apps. Wi-Fi is only on while someone needs it: the clock for a moment after starting and
+// once a day, live data (live.h) as long as an app that uses it is open.
 #pragma once
 
 #include <Arduino.h>
+
+enum WifiUser { WIFI_TIME = 1, WIFI_LIVE = 2, WIFI_SETUP = 4 };
+bool wifiHold(WifiUser who);  // switches Wi-Fi on. false: no network saved
+void wifiDrop(WifiUser who);  // switches it off when nobody else needs it
 
 void timeBegin();
 void timeLoop(bool wanted);  // asks for the time over Wi-Fi, only while an app on the screen shows it

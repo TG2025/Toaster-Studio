@@ -2,7 +2,7 @@
 //   node test/run.js        needs g++ and gcc
 const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync, execFileSync } = require('child_process');
 const root = path.join(__dirname, '..'), fw = path.join(root, 'firmware'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-'));
-require('../runtime/fonts.js'); require('../runtime/icons.js'); require('../runtime/runtime.js');
+require('../runtime/fonts.js'); require('../runtime/icons.js'); require('../runtime/net.js'); require('../runtime/runtime.js');
 const check = require('../workflow/check.js');
 
 const duk = path.join(fw, 'lib/duktape/src'), obj = path.join(tmp, 'duktape.o'), bin = path.join(tmp, 'host');
@@ -58,6 +58,30 @@ for (const k of Object.keys(bad)) {
   const d = device(file, true);
   say(!d.ok && bad[k][1].test(d.notes) && !/Aborted|terminate/.test(d.notes), `device stops ${k}: ${d.notes.split('\n')[0]}`);
 }
+// Live data: the same requests and the same answers on both engines.
+say(spawnSync('node', [path.join(__dirname, '../tools/net.js'), '--check']).status === 0, 'firmware/src/studio_net.h is the same as runtime/net.js');
+{
+  const code = `var log2 = [], n = 0;
+app({ setup: [], start: function () {
+  net.get('https://a.example/q?s={stock}&k={key}', { every: 60, headers: { A: 'Bearer {key}' }, pick: { p: 'c' }, sample: { p: 1 } }, function (d, e) { log('quote ' + JSON.stringify(d) + ' ' + e); });
+  net.get('https://b.example/{city.lat}', function (d, e) { log('weather ' + JSON.stringify(d) + ' ' + e); });
+  net.get('https://c.example/{nothing}', { sample: 5 }, function (d, e) { log('missing ' + d + ' ' + e); });
+  log('has ' + setup.has('key') + setup.has('zip') + setup.get('key') + setup.get('zip', 'x') + JSON.stringify(setup.get('city')));
+}, key: function (n) { net.send('post', 'https://a.example/do', { body: { n: n } }, function (d, e) { log('sent ' + JSON.stringify(d) + ' ' + e); }); },
+draw: function () { screen.clear(); } });`;
+  const values = JSON.stringify({ stock: 'BRK B', key: { $: 'sealed' }, city: { name: 'Zwolle', lat: 52.5 } }), file = path.join(tmp, 'net.js'), ev = path.join(tmp, 'net.txt');
+  const steps = ['frame 40', 'reply 1 {"data":{"p":212.5}}', ...Array(8).fill('frame 40'), 'reply 2 {"error":"offline"}', ...Array(8).fill('frame 40'), 'key 1 1', ...Array(8).fill('frame 40'), 'reply 4 nonsense', ...Array(700).fill('frame 100'), 'reply 1 {"data":null}'];
+  fs.writeFileSync(file, code); fs.writeFileSync(ev, steps.join('\n'));
+  const r = spawnSync(bin, [file, ev, '1', values]), one = r.stderr.toString().split('\n').filter((l) => /^(net|log)/.test(l));
+  const two = [], deck = PlaydeckRuntime.create({ log: (t) => two.push('log ' + t), net: (id, t) => two.push(`net ${id} ${t}`) });
+  deck.load(code, '', values);
+  for (const s of steps) { const [w, a, ...b] = s.split(' '); if (w === 'frame') deck.frame(+a); else if (w === 'key') deck.key(+a, true); else { let x; try { x = JSON.parse(b.join(' ')); } catch { x = { error: 'failed' }; } deck.reply(+a, x); } }
+  const other = two.map((l) => l.replace('missing 5 ', 'missing null setup'));   // the preview shows the example, the device says what is missing
+  say(r.status === 0 && one.join('\n') === other.join('\n') && one.length === 10, 'live data is the same on both engines' + (one.join() === other.join() ? ', ' + one.length + ' notes' : '\n' + one.join('\n') + '\n--\n' + other.join('\n')));
+  if (process.argv[2]) console.log(one.join('\n'));
+}
+[['changing something without a press', 'app({draw:function(){net.send("POST","https://a.example",{})}})', /only works inside/], ['an unsafe address', 'app({start:function(){net.get("http://a.example",{},function(){})},draw:function(){}})', /https/], ['a mistake in an answer', 'app({start:function(){net.get("https://a.example",{sample:1},function(d){d.x.y()})},draw:function(){}})', /while/], ['no internet not handled', 'app({start:function(){net.get("https://a.example",{sample:{x:1}},function(d){d.x++})},draw:function(){}})', /no internet/], ['a key without a website', 'app({setup:[{id:"k",type:"key",label:"Key"}],draw:function(){}})', /host/], ['a setup step nobody made', 'app({draw:function(){setup.get("city")}})', /no step/]].forEach(([n, code, re]) => { const c = check.run(code); say(!c.ok && re.test(c.message), `check finds ${n}: ${c.message}`); });
+
 const denied = path.join(tmp, 'denied.js'); fs.writeFileSync(denied, 'app({key:function(){keys.send("a")},draw:function(){}})');
 say(/may not press keys/.test(device(denied, false).notes), 'device refuses keys without permission');
 [['modern code', 'const f = () => 1;\napp({ draw() {} });', /line 1/], ['a mistake after a press', 'app({draw:function(){},key:function(){\nnope();}})', /nope/], ['text off the screen', 'app({draw:function(){screen.text("This sentence is far too long to fit on the screen",0,0,40)}})', /too wide/]].forEach(([n, code, re]) => { const c = check.run(code); say(!c.ok && re.test(c.message), `check finds ${n}: ${c.message}`); });

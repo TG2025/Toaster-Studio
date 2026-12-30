@@ -64,11 +64,14 @@ bool appsRemove(const String& id) {
   bool ok = LittleFS.remove(path(id, ".js"));
   if (LittleFS.exists(path(id, ".app"))) LittleFS.remove(path(id, ".app"));
   if (LittleFS.exists(path(id, ".mem"))) LittleFS.remove(path(id, ".mem"));
+  if (LittleFS.exists(path(id, ".set"))) LittleFS.remove(path(id, ".set"));
   return ok;
 }
 
 String appsCode(const String& id) { return readAll(path(id, ".js")); }
 String appsMemory(const String& id) { return LittleFS.exists(path(id, ".mem")) ? readAll(path(id, ".mem")) : String(); }
+String appsSetup(const String& id) { return LittleFS.exists(path(id, ".set")) ? readAll(path(id, ".set")) : String(); }
+bool appsSaveSetup(const String& id, const uint8_t* json, size_t len) { return writeAll(path(id, ".set"), json, len); }
 void appsSaveMemory(const String& id, const String& json) { writeAll(path(id, ".mem"), (const uint8_t*)json.c_str(), json.length()); }
 
 String appsLast() {

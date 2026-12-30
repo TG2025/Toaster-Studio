@@ -12,6 +12,7 @@
 #define STUDIO_MAX_CODE (24 * 1024)   // bytes of app code
 #define STUDIO_MAX_STORE 2048         // bytes an app can remember
 #define STUDIO_MAX_HEAP (32 * 1024 * sizeof(void*))  // memory for the JavaScript engine and the app: 128 KB on the device
+#define STUDIO_MAX_SETUP 4096         // bytes of what the person filled in and connected
 #define STUDIO_CALL_MS 400            // an app function that runs longer is stopped
 #define STUDIO_START_MS 3000          // loading the code may take longer
 
@@ -25,6 +26,7 @@ struct StudioHost {
   virtual bool keys(const char* kind, const char* what) = 0;   // "shortcut" "ctrl+shift+m" / "media" "mute"
   virtual void save(const char* json) = 0;
   virtual void log(const char* text) = 0;
+  virtual bool net(int id, const char* request) = 0;           // answered later with reply(). false: no room now
 };
 
 class StudioEngine {
@@ -33,13 +35,14 @@ class StudioEngine {
   StudioEngine(StudioHost& host, uint8_t* screen) : host_(host), buf_(screen) {}
   ~StudioEngine() { stop(); }
 
-  bool load(const char* code, size_t len, const char* savedJson, bool keysAllowed);
+  bool load(const char* code, size_t len, const char* savedJson, bool keysAllowed, const char* setupJson = "");
   void stop();
   bool running() const { return ctx_ != nullptr; }
   bool key(int n, bool down);
   bool turn(int d);
   bool press();
   bool frame(uint32_t ms);  // tick, then draw into the screen buffer. false: the app stopped, see error()
+  bool reply(int id, const char* json);  // {"data":...} or {"error":"..."}. false: the app stopped
   const uint16_t* palette() const;  // 256 colors, RGB565
   const char* error() const { return error_; }
   int errorLine() const { return line_; }
@@ -52,6 +55,7 @@ class StudioEngine {
  private:
   bool call(const char* name, int argc, const int* args, bool input);
   void fail();
+  bool netCall(const char* name, int id, const char* json);
   StudioHost& host_;
   uint8_t* buf_;
   void* ctx_ = nullptr;

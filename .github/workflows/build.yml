@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, live-data]
   pull_request:
 
 permissions:
@@ -28,7 +28,14 @@ jobs:
       - name: Install PlatformIO
         run: pip install platformio
       - name: Build
-        run: pio run -d firmware
+        run: |
+          export PLATFORMIO_BUILD_FLAGS="-DFW_VERSION=\\\"$(cat firmware/VERSION)\\\""
+          pio run -d firmware
+      - name: Memory left for apps, Wi-Fi and https
+        run: |
+          NM=$(ls ~/.platformio/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-size)
+          $NM -A firmware/.pio/build/studio/firmware.elf | grep -E 'dram|iram'
+          grep -hE 'MBEDTLS_(DYNAMIC|SSL_(IN|OUT|MAX)|ASYM)|TINYUSB_(NCM|MSC)_EN' firmware/sdkconfig* || true
       - uses: actions/upload-artifact@v7
         with:
           name: toaster-studio-${{ github.sha }}

@@ -14,6 +14,28 @@ static int offset = 0;
 static bool asking = false;
 static uint32_t since = 0, wait = 0;
 
+static uint8_t users = 0;
+
+bool wifiHold(WifiUser who) {
+  if (!ssid.length()) return false;
+  bool first = !users;
+  users |= who;
+  if (first) {
+    WiFi.persistent(false);
+    WiFi.mode(WIFI_STA);
+    WiFi.setAutoReconnect(true);
+    WiFi.begin(ssid.c_str(), password.c_str());
+  }
+  return true;
+}
+void wifiDrop(WifiUser who) {
+  if (!(users & who)) return;
+  users &= ~who;
+  if (users) return;
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+}
+
 void timeBegin() {
   Preferences p;
   p.begin("studio", true);
@@ -26,8 +48,7 @@ void timeBegin() {
 
 static void done(uint32_t next) {
   if (esp_sntp_enabled()) esp_sntp_stop();
-  WiFi.disconnect(true);
-  WiFi.mode(WIFI_OFF);
+  wifiDrop(WIFI_TIME);
   asking = false;
   since = millis();
   wait = next;
@@ -38,9 +59,7 @@ void timeLoop(bool wanted) {
   uint32_t t = millis() - since;
   if (!asking) {
     if (t < wait) return;
-    WiFi.persistent(false);
-    WiFi.mode(WIFI_STA);
-    WiFi.begin(ssid.c_str(), password.c_str());
+    wifiHold(WIFI_TIME);
     sntp_set_sync_status(SNTP_SYNC_STATUS_RESET);
     configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");
     asking = true;
@@ -68,6 +87,10 @@ void timeSaveWifi(const String& s, const String& pw) {
   ssid = s;
   password = pw;
   sharedWifiSave(ssid, password);
+  if (users) {  // another network while Wi-Fi is on
+    WiFi.disconnect();
+    WiFi.begin(ssid.c_str(), password.c_str());
+  }
   since = millis();
   wait = 0;
 }

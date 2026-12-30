@@ -2,7 +2,7 @@
 //
 // It is the twin of firmware/src/studio_engine.cpp. Both offer an app the same functions, documented in
 // workflow/app-api.md. Change one, change the other, and run `node test/run.js`.
-// Works in a Web Worker (see player.js) and in Node (see test).
+// Works in a Web Worker (see player.js) and in Node (see test). Needs fonts.js, icons.js and net.js.
 (function (root) {
   var W = 320, H = 240;
   var NAMES = { black: '#000000', white: '#ffffff', gray: '#8e8e93', grey: '#8e8e93', red: '#ff453a', orange: '#fe5d03', yellow: '#ffd60a', green: '#30d158', mint: '#63e6be', teal: '#40c8e0', blue: '#0a84ff', indigo: '#5e5ce6', purple: '#bf5af2', pink: '#ff5fa2', brown: '#a2673a', dark: '#1c1c22', dim: '#3a3a3c' };
@@ -287,6 +287,14 @@
       media: function (s) { s = String(s).toLowerCase(); if (MEDIA.indexOf(s) < 0) throw new TypeError('unknown media key ' + s); return pressed('media', s); }
     };
 
+    // Live data. Without host.net every request is answered with the app's own example data.
+    var link = null, linkError = null;
+    function open(saved) {
+      try { saved = saved ? JSON.parse(saved) : {}; } catch (e) { saved = {}; }
+      link = root.PLAYDECK_NET(function (id, text) { host.net(id, text); }, function () { return now; }, function () { return input; }, saved, host.net ? 'missing' : 'only');
+      if (host.noNet) link = root.PLAYDECK_NET(function (id) { linkError = id; }, function () { return now; }, function () { return input; }, saved, false);
+    }
+
     function call(name, args, isInput) {
       if (!app || typeof app[name] !== 'function') return;
       input = !!isInput;
@@ -298,25 +306,27 @@
       // The screen as red, green, blue, opaque for every pixel: what a canvas wants.
       picture: function (out) { return picture(buf, pal, out); },
       widest: function () { return widest; },
-      load: function (code, saved) {
+      load: function (code, saved, setup) {
         if (code.length > LIMITS.code) throw new RangeError('the app is too long (24 KB)');
         app = null; now = 0; forget(); use(0); buf.fill(ink);
         try { storeData = saved ? JSON.parse(saved) || {} : {}; } catch (e) { storeData = {}; }
         var hidden = ['self', 'window', 'globalThis', 'document', 'postMessage', 'fetch', 'importScripts', 'XMLHttpRequest', 'WebSocket', 'setTimeout', 'setInterval', 'requestAnimationFrame', 'alert', 'console', 'localStorage', 'navigator', 'process', 'require', 'module'];
         // eslint-disable-next-line no-new-func
         var run = root.PLAYDECK_FUNCTION || Function;
-        var fn = run.apply(null, ['app', 'screen', 'time', 'store', 'keys', 'log'].concat(hidden, ['"use strict";\n' + code + '\n//# sourceURL=app.js']));
-        fn.call(undefined, function (a) { app = a; }, screen, time, store, keys, function (s) { if (host.log) host.log(String(s)); });
+        var fn = run.apply(null, ['app', 'screen', 'time', 'store', 'keys', 'log', 'net', 'setup'].concat(hidden, ['"use strict";\n' + code + '\n//# sourceURL=app.js']));
+        open(setup);
+        fn.call(undefined, function (a) { app = a; }, screen, time, store, keys, function (s) { if (host.log) host.log(String(s)); }, link.net, link.setup);
         if (!app || typeof app !== 'object') throw new Error('the code never calls app({...})');
         if (typeof app.draw !== 'function') throw new Error('app({...}) needs a draw function');
         call('start');
-        return { name: String(app.name || 'My app').slice(0, LIMITS.name) };
+        return { name: String(app.name || 'My app').slice(0, LIMITS.name), setup: app.setup ? JSON.parse(JSON.stringify(app.setup)) : [] };
       },
       key: function (n, down) { call(down ? 'key' : 'keyUp', [n], true); },
       turn: function (d) { call('turn', [d], true); },
       press: function () { call('press', [], true); },
       // blind: time goes by, nothing is drawn (to skip ahead in a check).
-      frame: function (ms, blind) { now += ms; call('tick', [ms]); if (!blind) call('draw'); return buf; }
+      reply: function (id, answer) { link.done(id, answer); },
+      frame: function (ms, blind) { now += ms; link.tick(); if (linkError) { var id = linkError; linkError = null; link.done(id, { error: 'offline' }); } call('tick', [ms]); if (!blind) call('draw'); return buf; }
     };
   }
   function picture(buf, pal, out) {

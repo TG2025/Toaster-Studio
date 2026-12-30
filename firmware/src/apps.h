@@ -17,6 +17,8 @@ bool appsWrite(const AppInfo& app, const uint8_t* code, size_t len);  // replace
 bool appsRemove(const String& id);
 String appsCode(const String& id);
 String appsMemory(const String& id);
+String appsSetup(const String& id);                       // what the person filled in on the website, JSON
+bool appsSaveSetup(const String& id, const uint8_t* json, size_t len);
 void appsSaveMemory(const String& id, const String& json);
 String appsLast();                    // the app to start with
 void appsSetLast(const String& id);
