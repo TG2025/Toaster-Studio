@@ -2,14 +2,16 @@
 //
 //   1. ask      the idea, or a change to the app so far, goes to Claude with the guide in app-api.md
 //   2. check    check.js plays the app with every key and the knob
+//   2b. probe   requests to the internet that need no account are tried for real
 //   3. repair   if that fails, Claude gets the message and fixes its own app, at most twice
 //   4. polish   Claude sees four screens of its app and improves the look; if that breaks something, the app stays as it was
 //   5. preview  player.js shows it on a virtual Playdeck
 //   6. install  install.js sends it over USB
 //
-// makeApp({ ask, check, look, messages, onStep }) does steps 1 to 4 and returns { name, about, code, usesKeys, messages }.
+// makeApp({ ask, check, probe, look, messages, onStep, repair }) does steps 1 to 4 and returns { name, about, code, usesKeys, messages }.
 //   ask(messages, repair)  resolves to { name, about, code }
 //   check(code)            resolves to { ok, message, usesKeys, shots }
+//   probe(requests)        resolves to '' or what went wrong. After two repairs the app is given anyway
 //   look(messages, shots)  resolves to the text of Claude's answer: GOOD, or edits (see improve). Leave it out to skip step 4.
 (function (root) {
   var REPAIRS = 2;
@@ -53,15 +55,16 @@
     var messages = o.messages.slice(), step = o.onStep || function () {};
     step('writing');
     for (var i = 0; ; i++) {
-      var r = clean(await o.ask(messages, i > 0));
+      var r = clean(await o.ask(messages, i > 0 || !!o.repair));
       if (!r.code) return { refused: true, name: r.name, about: r.about, messages: messages.concat([asAnswer(r)]) };
       step('checking');
       var c = await o.check(r.code);
+      if (c.ok && o.probe && c.requests && c.requests.length && i < REPAIRS) { var wrong = await o.probe(c.requests); if (wrong) c = { ok: false, live: true, message: wrong }; }
       if (c.ok && o.look && c.shots && c.shots.length) { step('polishing'); c = await polish(o, r, c); }
       if (c.ok) return { name: r.name, about: r.about, code: r.code, usesKeys: !!c.usesKeys, messages: o.messages.concat([asAnswer(r)]) };
       if (i >= REPAIRS) { var e = new Error(c.message); e.code = 'build'; throw e; }
       step('fixing');
-      messages = messages.concat([asAnswer(r), { role: 'user', content: 'The app fails its test on the Playdeck: ' + c.message + '\nFix that and return the complete app.' }]);
+      messages = messages.concat([asAnswer(r), { role: 'user', content: (c.live ? 'The app works, but its live data does not. ' : 'The app fails its test on the Playdeck: ') + c.message + '\nFix that and return the complete app.' }]);
     }
   }
 

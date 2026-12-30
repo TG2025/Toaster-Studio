@@ -50,7 +50,15 @@
       var m = /app\.js:(\d+)/.exec((e && e.stack) || '');
       return { ok: false, usesKeys: usesKeys, message: (m ? 'line ' + Math.max(1, m[1] - 3) + ': ' : '') + ((e && e.message) || e) + ' (while ' + step + ')' };
     }
-    return { ok: true, setup: deck.setup, usesKeys: usesKeys, warnings: warnings, message: warnings.join('; '), shots: pick(seen, 4) };
+    return { ok: true, setup: deck.setup, requests: asks(root, code, deck.setup), usesKeys: usesKeys, warnings: warnings, message: warnings.join('; '), shots: pick(seen, 4) };
+  }
+  // What the app asks the internet right after opening and needs no account for, so the page can try it for real.
+  function asks(root, code, setup) {
+    var out = [], values = {};
+    if (!/\bnet\s*\./.test(code)) return out;
+    setup.forEach(function (s) { if (s.type === 'place') values[s.id] = { name: 'Amsterdam', lat: 52.37, lon: 4.9 }; else if (s.type === 'choice') values[s.id] = s.start === undefined ? s.options[0] : s.start; else if (s.start !== undefined) values[s.id] = s.start; });
+    try { var d = root.PlaydeckRuntime.create({ net: function (id, text) { out.push(text); } }); d.load(code, '', JSON.stringify(values)); for (var i = 0; i < 40; i++) d.frame(40); } catch (e) { /* needs its account first */ }
+    return out;
   }
   // Is the setup list something the page can show, and does it match what the code uses?
   function needs(list, code) {

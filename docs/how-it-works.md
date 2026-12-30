@@ -18,9 +18,11 @@ The price: an app can only use what the firmware offers. That list is in [app-ap
 |---|---|---|
 | 1. Ask | `workflow/generate.js` | The idea, or a change to the app so far, goes to Claude with the guide |
 | 2. Check | `workflow/check.js` | The app is played with every key and the knob. Finds mistakes, too modern JavaScript and text that runs off the screen. Also skips half an hour ahead, and tries without a clock. Keeps four screens that differ the most |
+| 2b. Probe | `web/connect.js` | Requests to the internet that need no account are tried for real |
 | 3. Repair | `workflow/generate.js` | Claude gets the message and fixes its own app, at most twice |
 | 4. Polish | `workflow/generate.js` | Claude looks at those four screens as a designer and improves its app with small edits. If that breaks something, the app stays as it was |
 | 5. Preview | `runtime/player.js` | The app runs on a virtual PlayDeck, in a Web Worker without network or storage |
+| Connect | `web/connect.js` | The person follows the steps the app asks for: a town, a key, a calendar link, a sign-in |
 | 6. Install | `runtime/install.js` | Over USB, from Chrome or Edge on a computer |
 
 ## The screen
@@ -37,10 +39,12 @@ The price: an app can only use what the firmware offers. That list is in [app-ap
 ## Safety
 
 - **Keyboard shortcuts need permission.** The installer asks, and the device refuses `keys` functions in an app without it. Even then they only work while the person is pressing or turning something, and there is no function that types text. An app can't open a terminal and type into it by itself.
-- **No network for apps**, on the device or in the preview.
+- **No direct network for apps.** An app hands a request to the Live server, a Cloudflare Worker of Toasty Gear, which only gives back the few values the app picked. In the preview the page passes requests on, on the device `live.cpp` does, over https.
+- **Keys are never in an app's hands.** The person's key goes to the Live server once and comes back encrypted. The page and the Playdeck keep the encrypted text, the app writes `{key}`, and the server fills it in, only for the one website it belongs to.
+- **Changing things online** (`net.send`) only works while the person presses or turns something.
 - **Limits:** 24 KB of code, 128 KB of memory, 0.4 seconds per function call, 2 KB to remember.
 - An app that makes the device restart isn't started again by itself.
 
 ## Commands over USB
 
-One line each, see the comment in [`main.cpp`](../firmware/src/main.cpp): `hello`, `list`, `put`, `d`, `end`, `run`, `remove`, `menu`, `time`, `wifi`. Answers start with `@`.
+One line each, see the comment in [`main.cpp`](../firmware/src/main.cpp): `hello`, `list`, `put`, `d`, `end`, `run`, `remove`, `menu`, `time`, `wifi`, `scan`, `net`, `live`, `conf`, `mem`. Answers start with `@`.

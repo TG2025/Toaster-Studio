@@ -148,3 +148,30 @@
 .tst dialog .allow input{width:20px;height:20px;margin-top:3px;accent-color:var(--go);flex:none}
 .tst dialog progress{display:block;width:100%;height:8px;margin-top:20px;accent-color:var(--go)}
 .tst dialog .bad{color:#b3261e}
+
+/* Connect your app (web/connect.js) */
+.tst .connect{margin-top:24px;padding:22px;border-radius:24px;background:#1d1d1f;box-shadow:inset 0 0 0 1px rgb(255 255 255/.16)}
+.tst .connect h3{font-size:20px;letter-spacing:-.02em;line-height:1.2}
+.tst .connect-note{margin-top:6px!important;font-size:15px;color:#a1a1a6}
+.tst .connect .bad,.tst .connect-note.bad{color:#ff8a70;font-size:15px}
+.tst .connect ol{margin-top:14px;display:grid}
+.tst .connect ol>li{padding:14px 0;border-top:1px solid rgb(255 255 255/.14)}
+.tst .connect .row{display:flex;align-items:center;gap:10px;min-height:32px}
+.tst .connect .row b{font-weight:500}
+.tst .connect .row b::before{content:"";display:inline-block;width:12px;height:12px;margin-right:10px;border-radius:50%;box-shadow:inset 0 0 0 2px #6e6e73}
+.tst .connect .done b::before{background:#30d158;box-shadow:none}
+.tst .connect .row span{color:#a1a1a6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tst .connect .more{margin-left:auto;min-height:44px;padding:0 6px;border:0;background:none;color:var(--warm);font-weight:500}
+.tst .connect form{display:flex;gap:10px;margin-top:12px}
+.tst .connect input,.tst .connect select{flex:1;min-height:46px;padding:0 16px;border:0;border-radius:14px;background:#000;color:#fff;box-shadow:inset 0 0 0 1px rgb(255 255 255/.32);font-size:16px}
+.tst .connect .how{margin-top:10px;display:grid;gap:6px;color:rgb(255 255 255/.85);counter-reset:h}
+.tst .connect .how li{padding-left:26px;position:relative}
+.tst .connect .how li::before{counter-increment:h;content:counter(h) ".";position:absolute;left:0;color:#a1a1a6}
+.tst .connect a{color:var(--warm)}
+.tst .connect .chips{margin-top:12px}
+.tst .connect .chips button{text-align:left;padding-block:8px}
+.tst .connect .fine{margin-top:10px;font-size:13px;line-height:1.45;color:#a1a1a6}
+.tst .connect>.btn{margin-top:14px}
+.tst dialog [data-up=wifi] label{display:block;margin-top:16px;font-weight:500}
+.tst dialog [data-up=wifi] input{display:block;width:100%;min-height:48px;margin-top:6px;padding:0 16px;border:0;border-radius:14px;background:var(--field);font-size:16px}
+@media (max-width:480px){.tst .connect form{flex-wrap:wrap}.tst .connect form .btn{width:100%}.tst .connect input,.tst .connect select{flex:1 0 100%}}

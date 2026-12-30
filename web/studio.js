@@ -1,6 +1,7 @@
 // The Studio Toaster page on toastygear.com: idea to Playdeck app, or to a part to print.
 // The theme template holds the words and the markup; this file, loaded from the same commit as the rest of the
 // repository, makes it work. Claude is asked by the Toaster API (address in data-api), which counts free tries and credits ("slices" in the API).
+import { connect, usesNet, websites } from './connect.js';
 const BASE = new URL('..', import.meta.url), root = document.querySelector('.tst'), $ = (id) => root.querySelector('#st-' + id);
 const API = root.dataset.api.replace(/\/$/, ''), ACORN = 'https://cdn.jsdelivr.net/npm/acorn@8.15.0/dist/acorn.js';
 // All made by typing one line on this page.
@@ -8,6 +9,9 @@ const EXAMPLES = [
   ['launch-checklist', 'Launch checklist', 'Made with one sentence: “A launch checklist for my workday. Each key is one of my four tasks. When all four are done, I press the knob and a rocket takes off.”'],
   ['meeting-meter', 'Meeting meter', 'Made with one sentence: “A meeting meter that shows what our meeting costs while it runs. The knob sets how many people are in the room.”'],
   ['record-player', 'Record player', 'Made with one sentence: “A record player for my music. Keys for previous, next, mute and play. The knob is the volume.”'],
+  ['weather', 'Weather', 'The weather outside, hour by hour. Turn the knob to look ahead, press it to go back to now. Data: MET Norway.'],
+  ['stock-ticker', 'My stocks', 'Four stocks, one on each key. Press a key for the big view, turn the knob for the next one.'],
+  ['next-meeting', 'Next meeting', 'Counts down to your next meeting. Turn the knob to see what comes after it.'],
   ['egg-timer', 'Egg timer', 'Pick soft, jammy, medium or hard with a key. Turn the knob to add time, press it to pause.'],
   ['melty', 'Melty', 'A slice of toast that likes company. The keys give butter, jam, a dance and a nap. Turn the knob to toast, press it for a cuddle.'],
   ['planet-guard', 'Planet guard', 'Turn the knob to swing the shield and stop the meteors. Eight blocks charge a shockwave: press the knob to let it go.'],
@@ -79,7 +83,10 @@ const lock = (on) => { busy = on; root.querySelectorAll('form.ask button,form.ch
 let deck, sources, now = null, mine = get('apps', []);
 const NICE = { playpause: 'Play or pause', next: 'Next', previous: 'Previous', stop: 'Stop', volumeup: 'Volume up', volumedown: 'Volume down', mute: 'Mute' };
 let gone;
+const wires = connect({ live: root.dataset.live, spot: $('about'), reload: (a) => { if (a.own) put('apps', mine); if (a === now && deck) load(a); }, repair: (t) => mend(t) });
 const events = (e) => {
+  if (e.type === 'ready' && now) wires.ready(e.setup);
+  if (e.type === 'net') wires.ask(e.id, e.request, (id, a) => deck.reply(id, a));
   if (e.type === 'error') { halt(); say($('say'), 'This app stopped: ' + e.message); }
   if (e.type === 'save' && now && !demo) { now.saved = e.text; if (now.own) put('apps', mine); }
   if (e.type === 'keys') {
@@ -93,7 +100,7 @@ function open(app, fresh) {
 function load(app) {
   now = app; $('pressed').textContent = '';
   $('name').textContent = app.name; $('about').textContent = app.about; $('code').textContent = app.code;
-  deck.load(app.code, app.saved || '');
+  const filled = wires.before(app); deck.load(app.code, app.saved || '', true, filled, wires.live());
   root.querySelectorAll('#st-starters button,#st-mine button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === app.id));
 }
 let angle = 0;
@@ -181,12 +188,35 @@ const upStep = (which, note, bad) => {
 let usbReady;
 $('upload').onclick = () => {
   if (!now) return;
+  if (usesNet(now.code) && UP) { if (!wires.live() || wires.missing().length) return wires.show(); }
+  talks.hidden = !usesNet(now.code); talks.textContent = 'This app gets its data over your Wi-Fi from ' + (websites(now.code).join(', ') || 'the link you connected') + '.';
   $('up-app').textContent = now.name; $('allow').hidden = !usesKeys(now.code); $('allow-ok').checked = false;
   upStep(!UP ? 'soon' : 'serial' in navigator ? 'start' : 'other'); box.showModal();
   if (UP) usbReady ??= script(new URL('runtime/install.js', BASE).href);
 };
 root.querySelectorAll('#st-up [data-close]').forEach((b) => { b.onclick = () => box.close(); });
 box.onclick = (e) => { if (e.target === box) box.close(); };
+const talks = document.createElement('p'); talks.id = 'st-talks'; $('choose').parentElement.before(talks);
+// The Wi-Fi step: only for apps with live data, and only when the Playdeck isn't online yet.
+const wifi = document.createElement('div'); wifi.dataset.up = 'wifi'; wifi.hidden = true;
+wifi.innerHTML = '<h2>Put your Playdeck on Wi-Fi.</h2><p>Your Playdeck uses 2.4 GHz Wi-Fi. Your computer can stay on the network it uses now.</p><form><label>Network<input name="net" list="st-nets" required maxlength="32" autocomplete="off"></label><datalist id="st-nets"></datalist><label>Password<input name="pw" type="password" maxlength="64" autocomplete="off"></label><div class="acts"><button class="btn">Connect</button><button class="btn line" type="button" data-skip>Close</button></div></form>';
+$('up-note').before(wifi);
+async function goOnline(usb) {
+  let s = await usb.online(12000); if (s.state === 'ok') return true;
+  upStep('wifi', 'Looking for networks…'); const form = wifi.querySelector('form'), f = form.elements, go = form.querySelector('.btn'); f.net.value = s.name; f.pw.value = '';
+  let left = false; const stop = () => { left = true; };
+  const nets = await usb.networks().catch(() => []); $('nets').replaceChildren(...nets.map((n) => { const o = document.createElement('option'); o.value = n.name; return o; }));
+  upStep('wifi', s.state === 'failed' ? `“${s.name}” didn’t connect. Choose a network and type its password.` : '', s.state === 'failed');
+  for (;;) {
+    const sent = await new Promise((d) => { form.onsubmit = (e) => { e.preventDefault(); d(true); }; wifi.querySelector('[data-skip]').onclick = () => { stop(); d(false); }; box.addEventListener('close', () => { stop(); d(false); }, { once: true }); });
+    if (!sent || left) { box.close(); return false; }
+    go.disabled = true; upStep('wifi', 'Connecting…');
+    try { await usb.wifi(f.net.value, f.pw.value); await new Promise((d) => setTimeout(d, 1500)); s = await usb.online(25000); } finally { go.disabled = false; }
+    if (left) return false;
+    if (s.state === 'ok') { f.pw.value = ''; return true; }
+    upStep('wifi', 'That didn’t work. Check the password, and that this is a 2.4 GHz network.', true);
+  }
+}
 $('choose').onclick = async () => {
   const app = now, allowed = $('allow-ok').checked;
   if (usesKeys(app.code) && !allowed) return upStep('start', 'This app presses keys on your computer. Tick the box to allow that.', true);
@@ -195,8 +225,10 @@ $('choose').onclick = async () => {
     await usbReady;
     usb = await PlaydeckUsb.connect();
     if (usb.version !== root.dataset.firmwareVersion) { await usb.close(); usb = null; return upStep('first'); }
+    const net = usesNet(app.code);
+    if (net) { upStep('busy'); $('bar').removeAttribute('value'); await usb.live(wires.address, await wires.pass()); if (!(await goOnline(usb))) return; }
     upStep('busy'); $('bar').value = 0;
-    await usb.install({ name: app.name, code: app.code, usesKeys: usesKeys(app.code) }, (part) => { $('bar').value = part; });
+    await usb.install({ name: app.name, code: app.code, usesKeys: usesKeys(app.code), setup: net || wires.setup().length ? wires.values() : null }, (part) => { $('bar').value = part; });
     upStep('done');
   } catch (e) {
     if (e.name === 'NotFoundError') return upStep('start');
@@ -230,12 +262,14 @@ $('reflash').onclick = $('fix').onclick = () => upStep('first');
 
 // ---- idea to app ----
 const answer = (m) => { if (m.role !== 'assistant') return m; const a = JSON.parse(m.content); return { role: 'assistant', content: `${a.name} | ${a.about}\n\`\`\`js\n${a.code}\n\`\`\`` }; };
+// 3: this page can give apps live data, so Claude gets the guide that explains it.
+const LOOK = root.dataset.live ? 3 : 2;
 async function askApp(messages, repair) {
-  const d = await api({ kind: 'app', look: 2, repair, messages: messages.map(answer) }), cut = d.summary.indexOf('|');
+  const d = await api({ kind: 'app', look: LOOK, repair, messages: messages.map(answer) }), cut = d.summary.indexOf('|');
   return d.code ? { name: cut > 0 ? d.summary.slice(0, cut) : 'My app', about: d.summary.slice(cut + 1).trim(), code: d.code } : { name: '', about: d.summary, code: '' };
 }
 // Claude looks at four screens of the app it just made and improves the look.
-const lookAt = (messages, shots) => api({ kind: 'app', look: 2, screens: PlaydeckPlayer.sheet(shots), messages: [...messages.map(answer), { role: 'user', content: 'The screens, row by row: ' + shots.map((s) => s.when).join('; ') + '.' }] }).then((d) => d.review || '');
+const lookAt = (messages, shots) => api({ kind: 'app', look: LOOK, screens: PlaydeckPlayer.sheet(shots), messages: [...messages.map(answer), { role: 'user', content: 'The screens, row by row: ' + shots.map((s) => s.when).join('; ') + '.' }] }).then((d) => d.review || '');
 // The theme's list may still have the three steps from before "Polishing the look".
 if ($('steps').children.length === 3) { const li = document.createElement('li'); li.textContent = 'Polishing the look'; $('steps').lastElementChild.before(li); }
 const step = (s) => {
@@ -243,22 +277,23 @@ const step = (s) => {
   [...$('steps').children].forEach((li, n) => { li.className = n < i || s === 'ready' ? 'done' : n === i ? 'now' : ''; });
   $('steps').firstElementChild.textContent = s === 'fixing' ? 'Fixing something we found' : 'Writing your app';
 };
-async function toast(messages, old) {
+async function toast(messages, old, repair) {
   if (busy || !deck) return; lock(true); say($('say'));
   try {
-    const r = await PlaydeckWorkflow.makeApp({ messages, onStep: step, ask: askApp, look: lookAt, check: (code) => PlaydeckPlayer.check(sources, code) });
+    const r = await PlaydeckWorkflow.makeApp({ messages, onStep: step, ask: askApp, look: repair ? undefined : lookAt, repair, probe: wires.probe, check: (code) => PlaydeckPlayer.check(sources, code) });
     if (r.refused) { $('steps').hidden = true; say($('say'), r.about || 'We can’t make that one. Try another idea.'); return; }
     step('ready');
-    const a = { id: old?.own ? old.id : 'my-' + Date.now(), own: true, name: r.name, about: r.about, code: r.code, messages: r.messages.slice(-2), saved: '' };
+    const a = { id: old?.own ? old.id : 'my-' + Date.now(), own: true, name: r.name, about: r.about, code: r.code, messages: r.messages.slice(-2), saved: '', filled: old?.filled ? { ...old.filled } : undefined };
     mine = [a, ...mine.filter((m) => m.id !== a.id)].slice(0, 12); put('apps', mine); chips(); open(a, true);
     return true;
   } catch (e) { $('steps').hidden = true; trouble($('say'), e); } finally { lock(false); }
 }
+const history = (a) => a.messages || [{ role: 'user', content: 'My idea: ' + a.name + '. ' + a.about }, { role: 'assistant', content: JSON.stringify({ name: a.name, about: a.about, code: a.code }) }];
+const mend = (t) => now && toast([...history(now), { role: 'user', content: `The app works, but its live data does not. ${t.request} gives the error "${t.error}": ${t.detail}\nFix that and return the complete app.` }], now, true);
 $('ask').onsubmit = async (e) => { e.preventDefault(); const t = $('idea').value.trim(); if (t && await toast([{ role: 'user', content: 'My idea: ' + t }])) { $('idea').value = ''; put('draft', ''); } };
 $('change').onsubmit = async (e) => {
   e.preventDefault(); const t = $('tweak').value.trim(); if (!t || !now) return;
-  const before = now.messages || [{ role: 'user', content: 'My idea: ' + now.name + '. ' + now.about }, { role: 'assistant', content: JSON.stringify({ name: now.name, about: now.about, code: now.code }) }];
-  if (await toast([...before, { role: 'user', content: 'Change this: ' + t }], now)) $('tweak').value = '';
+  if (await toast([...history(now), { role: 'user', content: 'Change this: ' + t }], now)) $('tweak').value = '';
 };
 $('idea').value = get('draft', ''); $('idea').oninput = () => put('draft', $('idea').value);
 
@@ -323,9 +358,9 @@ $('tab-app').onclick = () => tab('app'); $('tab-part').onclick = () => tab('part
 headers({}).then((h) => fetch(API + '/quota', { headers: h })).then((r) => r.json()).then(quota).catch(() => { /* a nicety */ });
 try {
   const at = (p) => new URL(p, BASE).href;
-  const [acorn, fonts, icons, runtime, check, , , ...codes] = await Promise.all([text(ACORN), ...['runtime/fonts.js', 'runtime/icons.js', 'runtime/runtime.js', 'workflow/check.js'].map((p) => text(at(p))), script(at('runtime/player.js')), script(at('workflow/generate.js')), ...EXAMPLES.map((e) => text(at(`examples/${e[0]}.js`)))]);
-  sources = [acorn, fonts, icons, runtime, check];
-  deck = new PlaydeckPlayer($('screen'), { sources: [fonts, icons, runtime], onEvent: events });
+  const [acorn, fonts, icons, net, runtime, check, , , ...codes] = await Promise.all([text(ACORN), ...['runtime/fonts.js', 'runtime/icons.js', 'runtime/net.js', 'runtime/runtime.js', 'workflow/check.js'].map((p) => text(at(p))), script(at('runtime/player.js')), script(at('workflow/generate.js')), ...EXAMPLES.map((e) => text(at(`examples/${e[0]}.js`)))]);
+  sources = [acorn, fonts, icons, net, runtime, check];
+  deck = new PlaydeckPlayer($('screen'), { sources: [fonts, icons, net, runtime], onEvent: events });
   starters = EXAMPLES.map(([id, name, about], i) => ({ id, name, about, code: codes[i] }));
   $('starters').replaceChildren(...starters.map(chip)); chips();
   demoApps.replaceChildren(...DEMOS.map((_, i) => { const b = document.createElement('button'); b.type = 'button'; b.append(document.createElement('i'), starters[i].name); b.setAttribute('aria-pressed', false); b.onclick = () => play(i); return b; }));
