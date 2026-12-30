@@ -1,6 +1,6 @@
 // The Studio Toaster page on toastygear.com: idea to Playdeck app, or to a part to print.
 // The theme template holds the words and the markup; this file, loaded from the same commit as the rest of the
-// repository, makes it work. Claude is asked by the Toaster API (address in data-api), which counts free tries and slices.
+// repository, makes it work. Claude is asked by the Toaster API (address in data-api), which counts free tries and credits ("slices" in the API).
 const BASE = new URL('..', import.meta.url), root = document.querySelector('.tst'), $ = (id) => root.querySelector('#st-' + id);
 const API = root.dataset.api.replace(/\/$/, ''), ACORN = 'https://cdn.jsdelivr.net/npm/acorn@8.15.0/dist/acorn.js';
 const EXAMPLES = [
@@ -24,7 +24,7 @@ const say = (el, s, plans) => {
 
 // ---- the Toaster API ----
 let token, visitor, signedIn = false;
-// Signed-in customers get a short-lived token from the store, so the API can find their slices.
+// Signed-in customers get a short-lived token from the store, so the API can find their credits.
 async function headers(extra) {
   if (token === undefined) {
     token = '';
@@ -40,7 +40,7 @@ async function headers(extra) {
 function quota(d) {
   if (!d || typeof d.remaining !== 'number') return;
   signedIn = !!d.signedIn;
-  const parts = signedIn && typeof d.slices === 'number' ? [d.slices + (d.slices === 1 ? ' slice' : ' slices')] : [];
+  const parts = signedIn && typeof d.slices === 'number' ? [d.slices + (d.slices === 1 ? ' credit' : ' credits')] : [];
   parts.push(d.remaining > 0 ? d.remaining + (d.remaining === 1 ? ' free try' : ' free tries') + ' left today' : 'No free tries left today');
   $('left').textContent = $('part-left').textContent = parts.join(' · ');
 }
@@ -52,7 +52,7 @@ async function api(body) {
 }
 const TROUBLE = {
   limit: ['You’ve used today’s free tries. Pick a plan to keep going, or come back tomorrow.', 1],
-  no_slices: ['You’re out of slices. Top up with a plan to keep going.', 1],
+  no_slices: ['You’re out of credits. Top up with a plan to keep going.', 1],
   busy: ['Studio Toaster is very busy today. Please try again tomorrow.'],
   build: ['This one didn’t turn out well. Try saying it a little differently.']
 };
