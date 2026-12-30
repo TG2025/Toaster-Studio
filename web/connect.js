@@ -21,6 +21,8 @@ export function connect({ live, spot, reload, repair }) {
   const known = load('known', {}), filled = () => (app.filled ??= app.own ? {} : load('filled-' + app.id, {}));
   const same = (s) => s.type === 'key' ? 'key:' + s.host : s.type === 'account' ? 'account:' + s.service : s.type === 'place' ? 'place' : '';
   const secret = (s) => ['key', 'link', 'account'].includes(s.type);
+  // The key, link or sign-in that a website just refused.
+  const refused = (s) => trouble?.error === 'key' && secret(s) && filled()[s.id] !== undefined && (s.type !== 'key' || !s.host || trouble.request.includes(s.host));
   const missing = () => setup.filter((s) => filled()[s.id] === undefined);
   const save = () => { if (!app.own) keep('filled-' + app.id, app.filled); reload(app, true); };
   const values = () => { const v = {}; for (const s of setup) if (filled()[s.id] !== undefined) v[s.id] = filled()[s.id]; return v; };
@@ -31,7 +33,7 @@ export function connect({ live, spot, reload, repair }) {
   }
   function status() {
     const left = missing().length;
-    title.textContent = left ? 'Connect your app' : setup.length ? 'Your app is connected' : 'Live data';
+    title.textContent = left ? 'Connect your app' : setup.some(refused) ? 'Check your connection' : setup.length ? 'Your app is connected' : 'Live data';
     note.classList.toggle('bad', !!trouble && !left); fix.hidden = !(trouble && !left && ['notfound', 'empty', 'failed'].includes(trouble.error));
     note.textContent = !live ? 'You see example data. Live data isn’t available yet.' : left ? 'You see example data until this is done.' : trouble ? WHY[trouble.error] || WHY.failed : working ? 'What you see is live.' : 'Getting live data…';
   }
@@ -83,9 +85,9 @@ export function connect({ live, spot, reload, repair }) {
   }
   function draw() {
     box.hidden = !app || (!setup.length && !usesNet(app.code)); if (box.hidden) return; status();
-    const next = open ?? missing()[0]?.id;
+    const next = open ?? missing()[0]?.id ?? setup.find(refused)?.id;
     list.replaceChildren(...setup.map((s) => {
-      const v = filled()[s.id], row = el('li', { className: v === undefined ? '' : 'done' }), b = el('button', { type: 'button', className: 'more', textContent: v === undefined ? 'Set up' : 'Change' }), show = v === undefined ? '' : secret(s) ? 'Connected' : String(v?.name ?? v);
+      const v = filled()[s.id], row = el('li', { className: v === undefined ? '' : refused(s) ? 'wrong' : 'done' }), b = el('button', { type: 'button', className: 'more', textContent: v === undefined ? 'Set up' : 'Change' }), show = v === undefined ? '' : refused(s) ? 'Not accepted' : secret(s) ? 'Connected' : String(v?.name ?? v);
       b.setAttribute('aria-label', b.textContent + ': ' + s.label); b.onclick = () => { open = open === s.id ? null : s.id; draw(); list.querySelector('input,select,.btn')?.focus(); };
       row.append(el('div', { className: 'row' }, el('b', { textContent: s.label }), el('span', { textContent: show }), next === s.id ? null : b));
       if (next === s.id && live) {
@@ -112,7 +114,8 @@ export function connect({ live, spot, reload, repair }) {
     async ask(id, request, answer) {
       const at = app; let d; try { d = await post('/get', { ...JSON.parse(request), zone }); } catch (e) { d = { error: navigator.onLine === false ? 'offline' : 'failed' }; }
       if (at !== app) return; answer(id, d.error ? { error: d.error } : { data: d.data });
-      if (d.error) trouble = { error: d.error, detail: d.detail || '', request: JSON.parse(request).u }; else { working = true; trouble = null; } status();
+      const was = trouble?.error === 'key'; if (d.error) trouble = { error: d.error, detail: d.detail || '', request: JSON.parse(request).u }; else { working = true; trouble = null; }
+      if (was !== (trouble?.error === 'key')) draw(); else status();
     },
     // Tries the requests of a new app that need no account yet. Returns what is wrong, for Claude to repair, or ''.
     async probe(requests) {

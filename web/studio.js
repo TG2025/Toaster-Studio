@@ -199,7 +199,7 @@ box.onclick = (e) => { if (e.target === box) box.close(); };
 const talks = document.createElement('p'); talks.id = 'st-talks'; $('choose').parentElement.before(talks);
 // The Wi-Fi step: only for apps with live data, and only when the Playdeck isn't online yet.
 const wifi = document.createElement('div'); wifi.dataset.up = 'wifi'; wifi.hidden = true;
-wifi.innerHTML = '<h2>Put your Playdeck on Wi-Fi.</h2><p>Your Playdeck uses 2.4 GHz Wi-Fi. Your computer can stay on the network it uses now.</p><form><label>Network<input name="net" list="st-nets" required maxlength="32" autocomplete="off"></label><datalist id="st-nets"></datalist><label>Password<input name="pw" type="password" maxlength="64" autocomplete="off"></label><div class="acts"><button class="btn">Connect</button><button class="btn line" type="button" data-skip>Close</button></div></form>';
+wifi.innerHTML = '<h2>Put your Playdeck on Wi-Fi.</h2><p>Your Playdeck uses 2.4 GHz Wi-Fi. Your computer can stay on the network it uses now.</p><form><label>Network<input name="net" placeholder="Pick or type your network" list="st-nets" required maxlength="32" autocomplete="off"></label><datalist id="st-nets"></datalist><label>Password<input name="pw" type="password" maxlength="64" autocomplete="off"></label><div class="acts"><button class="btn">Connect</button><button class="btn line" type="button" data-skip>Close</button></div></form>';
 $('up-note').before(wifi);
 async function goOnline(usb) {
   let s = await usb.online(12000); if (s.state === 'ok') return true;
