@@ -7,7 +7,7 @@ One firmware for the PlayDeck that runs small apps that people make by describin
 Claude could write a whole firmware each time, but that needs a compiler in the cloud and a couple of minutes a try, can't be shown on a web page, and a mistake can leave the PlayDeck needing a rescue. So there is one firmware that runs small JavaScript apps:
 
 - **Fast.** Installing an app is a few kilobytes over USB.
-- **What you see is what you get.** The page and the device run the same functions with the same fonts. `test/run.js` compares both screens, pixel by pixel.
+- **What you see is what you get.** The page and the device run the same functions with the same letters and icons. `test/run.js` compares both screens, pixel by pixel.
 - **Safe.** An app has a limited amount of memory and time. When it fails, it stops, the screen says so, and the menu still works.
 
 The price: an app can only use what the firmware offers. That list is in [app-api.md](../workflow/app-api.md).
@@ -17,10 +17,15 @@ The price: an app can only use what the firmware offers. That list is in [app-ap
 | Step | Where | What happens |
 |---|---|---|
 | 1. Ask | `workflow/generate.js` | The idea, or a change to the app so far, goes to Claude with the guide |
-| 2. Check | `workflow/check.js` | The app is played with every key and the knob. Finds mistakes, too modern JavaScript and text that runs off the screen |
+| 2. Check | `workflow/check.js` | The app is played with every key and the knob. Finds mistakes, too modern JavaScript and text that runs off the screen. Also skips half an hour ahead, and tries without a clock. Keeps four screens that differ the most |
 | 3. Repair | `workflow/generate.js` | Claude gets the message and fixes its own app, at most twice |
-| 4. Preview | `runtime/player.js` | The app runs on a virtual PlayDeck, in a Web Worker without network or storage |
-| 5. Install | `runtime/install.js` | Over USB, from Chrome or Edge on a computer |
+| 4. Polish | `workflow/generate.js` | Claude looks at those four screens as a designer and improves its app with small edits. If that breaks something, the app stays as it was |
+| 5. Preview | `runtime/player.js` | The app runs on a virtual PlayDeck, in a Web Worker without network or storage |
+| 6. Install | `runtime/install.js` | Over USB, from Chrome or Edge on a computer |
+
+## The screen
+
+320 by 240 pixels, one byte each: a place in a list of 256 colors that starts empty every time an app clears the screen. So an app has the display's 65,536 colors to choose from, and up to 256 at once, in memory for 256. Edges and letters have eight shades. Fades use dots, because the display has few steps in dark colors.
 
 ## On the PlayDeck
 

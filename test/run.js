@@ -22,8 +22,12 @@ let failed = 0;
 const say = (ok, text) => { if (!ok) failed++; console.log((ok ? 'ok    ' : 'FAIL  ') + text); };
 const device = (file, keys) => { const r = spawnSync(bin, [file, events, keys ? '1' : '0'], { maxBuffer: 1 << 28 }); return { shots: r.stdout, notes: r.stderr.toString(), ok: r.status === 0 }; };
 
-for (const name of fs.readdirSync(path.join(__dirname, '../examples')).filter((f) => f.endsWith('.js'))) {
-  const file = path.join(__dirname, '../examples', name), code = fs.readFileSync(file, 'utf8');
+// The same chance on both engines.
+const seed = 'var chance = (function () { var s = 7; return function () { s = s * 16807 % 2147483647; return s / 2147483647; }; })();\n';
+const apps = fs.readdirSync(path.join(__dirname, '../examples')).filter((f) => f.endsWith('.js')).map((f) => path.join(__dirname, '../examples', f)).concat([path.join(__dirname, 'drawing.js')]);
+for (const source of apps) {
+  const name = path.basename(source), code = seed + fs.readFileSync(source, 'utf8').replace(/Math\.random/g, 'chance'), file = path.join(tmp, 'app.js');
+  fs.writeFileSync(file, code);
   const d = device(file, true), pressed = [];
   const deck = PlaydeckRuntime.create({ clock: () => new Date(2026, 11, 26, 9, 41, 30), keys: (k, w) => pressed.push(`keys ${k} ${w}`) });
   let shot = 0, worst = 0;
@@ -35,7 +39,7 @@ for (const name of fs.readdirSync(path.join(__dirname, '../examples')).filter((f
   }
   const same = d.notes.split('\n').filter((l) => l.startsWith('keys')).join() === pressed.join();
   say(d.ok && worst < 80 && same, `${name}: ${shot} screens, at most ${worst} of 76800 pixels differ, ${d.notes.split('\n').filter((l) => /heap|error/.test(l)).join(' ')}`);
-  const c = check.run(code);
+  const c = check.run(fs.readFileSync(source, 'utf8'));
   say(c.ok, `${name}: passes the check before preview${c.ok ? '' : ': ' + c.message}`);
 }
 

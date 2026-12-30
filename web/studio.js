@@ -3,13 +3,15 @@
 // repository, makes it work. Claude is asked by the Toaster API (address in data-api), which counts free tries and credits ("slices" in the API).
 const BASE = new URL('..', import.meta.url), root = document.querySelector('.tst'), $ = (id) => root.querySelector('#st-' + id);
 const API = root.dataset.api.replace(/\/$/, ''), ACORN = 'https://cdn.jsdelivr.net/npm/acorn@8.15.0/dist/acorn.js';
+// All made by typing one line on this page.
 const EXAMPLES = [
-  ['focus-timer', 'Focus timer', 'Turn the knob to set the minutes and press it to start. The bottom left key starts over.'],
-  ['knob-pong', 'Knob pong', 'Press the knob to play and turn it to move. It remembers your best score.'],
-  ['call-control', 'Zoom buttons', 'Mute, camera and volume on the keys. Press the knob to choose Mac or Windows.'],
-  ['desk-clock', 'Desk clock', 'The time and the date, large. Turn the knob for another color.'],
-  ['counter', 'Day counter', 'Count four things, one on each key. Turn the knob to correct a number, press it to start over.'],
-  ['melty', 'Melty', 'A slice of toast to look after. Press any key to make it happy.']];
+  ['egg-timer', 'Egg timer', 'Pick soft, jammy, medium or hard with a key. Turn the knob to add time, press it to pause.'],
+  ['melty', 'Melty', 'A slice of toast that likes company. The keys give butter, jam, a dance and a nap. Turn the knob to toast, press it for a cuddle.'],
+  ['planet-guard', 'Planet guard', 'Turn the knob to swing the shield and stop the meteors. Eight blocks charge a shockwave: press the knob to let it go.'],
+  ['focus-plant', 'Focus plant', 'Turn the knob to set the minutes and press it. Your plant grows while you focus, and blooms when you are done.'],
+  ['zoom-buttons', 'Zoom buttons', 'Microphone, camera, raise hand and chat on the keys, volume on the knob. Press the knob to choose Mac or Windows.'],
+  ['glow-clock', 'Glow clock', 'Turn the knob for another clock, press it for 12 or 24 hours. The bottom right key changes the color.'],
+  ['water-glass', 'Water glass', 'One key adds a glass, one adds two. The bottom keys take one back and show your week. Press the knob to set your goal.']];
 
 const get = (k, d) => { try { return JSON.parse(localStorage.getItem('studio-' + k)) ?? d; } catch { return d; } };
 const put = (k, v) => { try { localStorage.setItem('studio-' + k, JSON.stringify(v)); } catch { /* private window */ } };
@@ -167,11 +169,11 @@ $('reflash').onclick = $('fix').onclick = () => upStep('first');
 // ---- idea to app ----
 const answer = (m) => { if (m.role !== 'assistant') return m; const a = JSON.parse(m.content); return { role: 'assistant', content: `${a.name} | ${a.about}\n\`\`\`js\n${a.code}\n\`\`\`` }; };
 async function askApp(messages, repair) {
-  const d = await api({ kind: 'app', repair, messages: messages.map(answer) }), cut = d.summary.indexOf('|');
+  const d = await api({ kind: 'app', look: 2, repair, messages: messages.map(answer) }), cut = d.summary.indexOf('|');
   return d.code ? { name: cut > 0 ? d.summary.slice(0, cut) : 'My app', about: d.summary.slice(cut + 1).trim(), code: d.code } : { name: '', about: d.summary, code: '' };
 }
 // Claude looks at four screens of the app it just made and improves the look.
-const lookAt = (messages, shots) => api({ kind: 'app', screens: PlaydeckPlayer.sheet(shots), messages: [...messages.map(answer), { role: 'user', content: 'The screens, row by row: ' + shots.map((s) => s.when).join('; ') + '.' }] }).then((d) => d.review || '');
+const lookAt = (messages, shots) => api({ kind: 'app', look: 2, screens: PlaydeckPlayer.sheet(shots), messages: [...messages.map(answer), { role: 'user', content: 'The screens, row by row: ' + shots.map((s) => s.when).join('; ') + '.' }] }).then((d) => d.review || '');
 // The theme's list may still have the three steps from before "Polishing the look".
 if ($('steps').children.length === 3) { const li = document.createElement('li'); li.textContent = 'Polishing the look'; $('steps').lastElementChild.before(li); }
 const step = (s) => {
