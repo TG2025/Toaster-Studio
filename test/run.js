@@ -2,7 +2,7 @@
 //   node test/run.js        needs g++ and gcc
 const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync, execFileSync } = require('child_process');
 const root = path.join(__dirname, '..'), fw = path.join(root, 'firmware'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-'));
-require('../runtime/fonts.js'); require('../runtime/runtime.js');
+require('../runtime/fonts.js'); require('../runtime/icons.js'); require('../runtime/runtime.js');
 const check = require('../workflow/check.js');
 
 const duk = path.join(fw, 'lib/duktape/src'), obj = path.join(tmp, 'duktape.o'), bin = path.join(tmp, 'host');
@@ -16,6 +16,8 @@ play(3); script.push('shot', 'turn 1', 'turn 1', 'turn -1', 'turn 1'); play(5); 
 script.push('press'); play(30); script.push('shot');
 const events = path.join(tmp, 'events.txt'); fs.writeFileSync(events, script.join('\n'));
 
+// The two round a little differently, so an edge may be one shade off.
+const far = (a, b) => Math.abs((a >> 11) - (b >> 11)) > 5 || Math.abs((a >> 5 & 63) - (b >> 5 & 63)) > 10 || Math.abs((a & 31) - (b & 31)) > 5;
 let failed = 0;
 const say = (ok, text) => { if (!ok) failed++; console.log((ok ? 'ok    ' : 'FAIL  ') + text); };
 const device = (file, keys) => { const r = spawnSync(bin, [file, events, keys ? '1' : '0'], { maxBuffer: 1 << 28 }); return { shots: r.stdout, notes: r.stderr.toString(), ok: r.status === 0 }; };
@@ -29,7 +31,7 @@ for (const name of fs.readdirSync(path.join(__dirname, '../examples')).filter((f
   for (const line of script) {
     const [what, a, b] = line.split(' ');
     if (what === 'frame') deck.frame(+a); else if (what === 'key') deck.key(+a, b === '1'); else if (what === 'turn') deck.turn(+a); else if (what === 'press') deck.press();
-    else { const other = d.shots.subarray(shot * 76800, ++shot * 76800); let n = 0; for (let i = 0; i < 76800; i++) if (other[i] !== deck.buffer[i]) n++; worst = Math.max(worst, n); }
+    else { let n = 0; for (let i = 0, at = shot++ * 153600; i < 76800; i++) if (far(d.shots.readUInt16LE(at + 2 * i), deck.palette[deck.buffer[i]])) n++; worst = Math.max(worst, n); }
   }
   const same = d.notes.split('\n').filter((l) => l.startsWith('keys')).join() === pressed.join();
   say(d.ok && worst < 80 && same, `${name}: ${shot} screens, at most ${worst} of 76800 pixels differ, ${d.notes.split('\n').filter((l) => /heap|error/.test(l)).join(' ')}`);

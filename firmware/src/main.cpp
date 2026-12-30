@@ -62,7 +62,21 @@ struct Device : StudioHost {
 static Device device;
 static StudioEngine engine(device, screen);
 
-static void show() { tft.pushImage(0, 0, STUDIO_W, STUDIO_H, (lgfx::rgb332_t*)screen); }
+// The menu draws in RGB332; an app has its own list of colors. Sent in strips, so the converted pixels need little memory.
+static void show() {
+  if (mode != APP) { tft.pushImage(0, 0, STUDIO_W, STUDIO_H, (lgfx::rgb332_t*)screen); return; }
+  static uint16_t strip[STUDIO_W * 16];
+  uint16_t colors[256];
+  const uint16_t* pal = engine.palette();
+  for (int i = 0; i < 256; i++) colors[i] = pal[i] >> 8 | pal[i] << 8;  // the display wants the high byte first
+  tft.startWrite();
+  for (int y = 0; y < STUDIO_H; y += 16) {
+    const uint8_t* from = screen + y * STUDIO_W;
+    for (int i = 0; i < STUDIO_W * 16; i++) strip[i] = colors[from[i]];
+    tft.pushImage(0, y, STUDIO_W, 16, (lgfx::swap565_t*)strip);
+  }
+  tft.endWrite();
+}
 
 static void flushMemory(bool now) {
   if (!memory.length() || (!now && millis() - memoryAt < 3000)) return;

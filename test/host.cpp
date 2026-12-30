@@ -1,5 +1,5 @@
 // Runs an app on the device's own engine, on a computer.   host app.js events.txt keysAllowed > frames
-// Events, one per line: "frame ms", "key n 0|1", "turn d", "press". "shot" writes the 320x240 screen to stdout.
+// Events, one per line: "frame ms", "key n 0|1", "turn d", "press". "shot" writes the 320x240 screen to stdout, two bytes a pixel (RGB565).
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -38,7 +38,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(what, "key")) ok = e.key(a, b);
     else if (!strcmp(what, "turn")) ok = e.turn(a);
     else if (!strcmp(what, "press")) ok = e.press();
-    else if (!strcmp(what, "shot")) fwrite(screen, 1, sizeof(screen), stdout);
+    else if (!strcmp(what, "shot")) for (uint8_t v : screen) fwrite(&e.palette()[v], 2, 1, stdout);
   }
   if (!ok) fprintf(stderr, "error line %d: %s\n", e.errorLine(), e.error());
   fprintf(stderr, "heap %zu peak %zu\n", e.heapUsed(), e.heapPeak());

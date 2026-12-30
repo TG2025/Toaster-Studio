@@ -29,7 +29,7 @@ struct StudioHost {
 
 class StudioEngine {
  public:
-  // screen: 320x240 bytes, RGB332
+  // screen: 320x240 bytes, each a place in palette()
   StudioEngine(StudioHost& host, uint8_t* screen) : host_(host), buf_(screen) {}
   ~StudioEngine() { stop(); }
 
@@ -40,6 +40,7 @@ class StudioEngine {
   bool turn(int d);
   bool press();
   bool frame(uint32_t ms);  // tick, then draw into the screen buffer. false: the app stopped, see error()
+  const uint16_t* palette() const;  // 256 colors, RGB565
   const char* error() const { return error_; }
   int errorLine() const { return line_; }
   size_t heapUsed() const { return heap_; }
