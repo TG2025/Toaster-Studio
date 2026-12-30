@@ -40,7 +40,7 @@ The price: an app can only use what the firmware offers. That list is in [app-ap
 ## Safety
 
 - **Keyboard shortcuts need permission.** The installer asks, and the device refuses `keys` functions in an app without it. Even then they only work while the person is pressing or turning something, and there is no function that types text. An app can't open a terminal and type into it by itself.
-- **No direct network for apps.** An app hands a request to the Live server, a Cloudflare Worker of Toasty Gear, which only gives back the few values the app picked. In the preview the page passes requests on, on the device `live.cpp` does, over https.
+- **No direct network for apps.** An app hands a request to the Live server, a Cloudflare Worker of Toasty Gear, which only gives back the few values the app picked. In the preview the page passes requests on, on the device `live.cpp` does. https needs about 40 KB there, more than a big app leaves free, so the device uses a lighter way (`wire.cpp`): plain http, with every question and answer encrypted (AES-256-GCM) with a key of its own, which the page gets over https and hands over by USB.
 - **Keys are never in an app's hands.** The person's key goes to the Live server once and comes back encrypted. The page and the Playdeck keep the encrypted text, the app writes `{key}`, and the server fills it in, only for the one website it belongs to.
 - **Changing things online** (`net.send`) only works while the person presses or turns something.
 - **Limits:** 24 KB of code, 128 KB of memory, 0.4 seconds per function call, 2 KB to remember.
