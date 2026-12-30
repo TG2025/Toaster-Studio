@@ -103,8 +103,14 @@ static void openMenu() {
   redraw = true;
 }
 
+// Without memory there may not even be room for the message.
+static const char* why() {
+  const char* e = engine.error();
+  return !*e || strstr(e, "alloc failed") ? "This app needs more memory than a Playdeck has." : e;
+}
+
 static void stopped() {
-  Serial.printf("@stopped %d %s\n", engine.errorLine(), engine.error());
+  Serial.printf("@stopped %d %s\n", engine.errorLine(), why());
   flushMemory(true);
   liveOpen(false);
   mode = STOPPED;
@@ -123,7 +129,11 @@ static void loadTask(void* u) {
 }
 static bool loadApp(const String& code, const String& saved, const String& filled, bool keys) {
   Loading l = {code, saved, filled, keys, false, xTaskGetCurrentTaskHandle()};
-  if (xTaskCreatePinnedToCore(loadTask, "load", LOAD_STACK, &l, 1, nullptr, xPortGetCoreID()) != pdPASS) return false;
+  // The app and the connection before this one may still be giving their memory back.
+  for (int i = 0; xTaskCreatePinnedToCore(loadTask, "load", LOAD_STACK, &l, 1, nullptr, xPortGetCoreID()) != pdPASS; i++) {
+    if (i == 30) return false;
+    delay(100);
+  }
   ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
   return l.ok;
 }
@@ -171,7 +181,7 @@ static void drawMenu() {
     canvas.setTextColor(GRAY);
     canvas.setTextWrap(true);
     canvas.setCursor(12, 88);
-    canvas.print(engine.error());
+    canvas.print(why());
     text("Press the knob to try again", 160, 170, &fonts::DejaVu18, WHITE);
     text("Hold it for your other apps", 160, 200, &fonts::DejaVu18, GRAY);
   } else if (list.empty()) {
@@ -234,7 +244,7 @@ static void menuInput(const InputEvent& e) {
 //   scan                                   @wifi <signal> <locked 0|1> <name>, then @ok
 //   mem                                    @mem <free> <least ever free> <largest piece> <stack never used>, then @ok
 //   net                                    @net <none|connecting|ok|failed> <signal> <name>, then @ok. Switches Wi-Fi on for a while
-//   live <address> <pass>                  the Live server and this Playdeck's pass, not base64
+//   live <address> <pass> <line>           the Live server, and this Playdeck's pass and key for it, not base64
 // By itself it says @started, @stopped, @log and, for each answer from the internet, @data.
 // ---------------------------------------------------------------------------
 static AppInfo incoming;
@@ -349,8 +359,8 @@ static void command(char* line) {
     wl_status_t s = WiFi.status();
     Serial.printf("@net %s %d %s\n", !saved ? "none" : s == WL_CONNECTED ? "ok" : s == WL_NO_SSID_AVAIL || s == WL_CONNECT_FAILED ? "failed" : "connecting", s == WL_CONNECTED ? (int)WiFi.RSSI() : 0, encodeText(timeWifi()).c_str());
   } else if (!strcmp(c, "live")) {
-    String url = arg(), pass = arg();
-    if (!url.startsWith("https://") || url.length() > 120 || pass.length() < 20 || pass.length() > 400) err = "bad Live details"; else liveSave(url, pass);
+    String url = arg(), pass = arg(), line = arg();
+    if (!url.startsWith("https://") || url.length() > 120 || pass.length() < 20 || pass.length() > 300 || line.length() < 60 || line.length() > 300) err = "bad Live details"; else liveSave(url, pass, line);
   } else {
     err = "unknown command";
   }
@@ -410,9 +420,10 @@ void loop() {
   int answered;
   String answer;
   if (mode == APP && liveNext(answered, answer)) {
-    // For the page: did the data arrive? "@data <number of the request> <ok or the error> <free memory> <least ever free>"
+    // For the page: did the data arrive? "@data <number of the request> <ok, the error or memory> <free memory> <least ever free>"
     int from = answer.indexOf("\"error\":\"");
     String how = from < 0 || from > 2 ? String("ok") : answer.substring(from + 9, answer.indexOf('"', from + 9));
+    if (from >= 0 && from < 3 && answer.indexOf("\"why\":\"memory\"") > 0) how = "memory";
     if (Serial) Serial.printf("@data %d %s %u %u\n", answered, how.c_str(), (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap());
     if (!engine.reply(answered, answer.c_str())) stopped();
   }

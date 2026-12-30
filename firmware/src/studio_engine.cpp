@@ -9,6 +9,13 @@
 #include "studio_fonts.h"
 #include "studio_icons.h"
 #include "studio_net.h"
+#ifdef ESP_PLATFORM
+#include <esp_heap_caps.h>
+#define PIECE_SIZE(p) heap_caps_get_allocated_size(p)
+#else
+#include <malloc.h>
+#define PIECE_SIZE(p) malloc_usable_size(p)
+#endif
 
 static const int W = STUDIO_W, H = STUDIO_H;
 
@@ -30,32 +37,28 @@ struct StudioEngine::Internals {
   static void* alloc(void* u, duk_size_t n) {
     StudioEngine* e = (StudioEngine*)u;
     if (!n || e->heap_ + n > e->limit_) return nullptr;
-    size_t* p = (size_t*)malloc(n + 8);
+    void* p = malloc(n);
     if (!p) return nullptr;
-    p[0] = n;
-    e->heap_ += n;
+    e->heap_ += PIECE_SIZE(p);
     if (e->heap_ > e->peak_) e->peak_ = e->heap_;
-    return (char*)p + 8;
+    return p;
   }
   static void release(void* u, void* q) {
     if (!q) return;
-    size_t* p = (size_t*)((char*)q - 8);
-    ((StudioEngine*)u)->heap_ -= p[0];
-    free(p);
+    ((StudioEngine*)u)->heap_ -= PIECE_SIZE(q);
+    free(q);
   }
   static void* resize(void* u, void* q, duk_size_t n) {
     if (!q) return alloc(u, n);
     if (!n) { release(u, q); return nullptr; }
     StudioEngine* e = (StudioEngine*)u;
-    size_t* p = (size_t*)((char*)q - 8);
-    size_t old = p[0];
+    size_t old = PIECE_SIZE(q);
     if (e->heap_ - old + n > e->limit_) return nullptr;
-    p = (size_t*)realloc(p, n + 8);
+    void* p = realloc(q, n);
     if (!p) return nullptr;
-    p[0] = n;
-    e->heap_ = e->heap_ - old + n;
+    e->heap_ = e->heap_ - old + PIECE_SIZE(p);
     if (e->heap_ > e->peak_) e->peak_ = e->heap_;
-    return (char*)p + 8;
+    return p;
   }
 };
 typedef StudioEngine::Internals In;

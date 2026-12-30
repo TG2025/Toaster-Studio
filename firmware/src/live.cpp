@@ -5,15 +5,17 @@
 #include <esp_crt_bundle.h>
 #include <esp_http_client.h>
 #include "net_time.h"
+#include "wire.h"
 
 static const int ROOM = 6;                 // as many as an app can have at the same time (runtime/net.js)
 static const size_t MAX_ANSWER = 6 * 1024;  // the server sends at most 4 KB of data
-static const uint32_t WIFI_MS = 15000, IDLE_MS = 45000;
+static const uint32_t WIFI_MS = 15000, IDLE_MS = 5000;
+static const size_t HTTPS_NEEDS = 60 * 1024;
 
 struct Item { uint32_t round; int id; char* text; };
 static QueueHandle_t asks = nullptr, answers = nullptr;
-static String url, token;
-static SemaphoreHandle_t names;            // guards url and token
+static String url, token, line;
+static SemaphoreHandle_t names;            // guards url, token and line
 static volatile uint32_t roundNow = 0;     // goes up when another app opens, so late answers are dropped
 static volatile int waiting = 0;
 
@@ -26,8 +28,8 @@ static bool online(uint32_t round) {
   return true;
 }
 
-static char* ask(esp_http_client_handle_t& c, const Item& q) {
-  if (!online(q.round)) return copy("{\"error\":\"offline\"}");
+// Over https, for the rare network that lets nothing else through. Only when a small app leaves the memory for it.
+static char* askHttps(esp_http_client_handle_t& c, const Item& q) {
   xSemaphoreTake(names, portMAX_DELAY);
   String to = url + "/get", pass = "Deck " + token;
   xSemaphoreGive(names);
@@ -71,6 +73,20 @@ static char* ask(esp_http_client_handle_t& c, const Item& q) {
   return copy("{\"error\":\"offline\"}");
 }
 
+static char* ask(esp_http_client_handle_t& c, const Item& q) {
+  if (!online(q.round)) return copy("{\"error\":\"offline\"}");
+  xSemaphoreTake(names, portMAX_DELAY);
+  String to = url, key = line;
+  xSemaphoreGive(names);
+  char* answer = nullptr;
+  WireResult r = c ? WIRE_STRANGE : wireAsk(to.c_str(), key.c_str(), q.text, &answer);
+  if (r == WIRE_OK) return answer;
+  if (r == WIRE_BUSY) return copy("{\"error\":\"busy\"}");
+  if (r == WIRE_REFUSED) return copy("{\"error\":\"setup\"}");
+  if (r == WIRE_MEMORY) return copy("{\"error\":\"failed\",\"why\":\"memory\"}");
+  return c || ESP.getFreeHeap() > HTTPS_NEEDS ? askHttps(c, q) : copy("{\"error\":\"offline\"}");
+}
+
 static void work(void*) {
   esp_http_client_handle_t c = nullptr;
   for (;;) {
@@ -93,23 +109,26 @@ void liveBegin() {
   p.begin("studio", true);
   url = p.getString("live", "");
   token = p.getString("pass", "");
+  line = p.getString("line", "");
   p.end();
 }
 
-void liveSave(const String& u, const String& t) {
+void liveSave(const String& u, const String& t, const String& l) {
   xSemaphoreTake(names, portMAX_DELAY);
-  bool same = u == url && t == token;
+  bool same = u == url && t == token && l == line;
   url = u;
   token = t;
+  line = l;
   xSemaphoreGive(names);
   if (same) return;
   Preferences p;
   p.begin("studio", false);
   p.putString("live", u);
   p.putString("pass", t);
+  p.putString("line", l);
   p.end();
 }
-bool liveKnown() { return url.length() && token.length(); }
+bool liveKnown() { return url.length() && line.length(); }
 
 void liveOpen(bool wanted) {
   roundNow = roundNow + 1;
