@@ -24,6 +24,7 @@ The price: an app can only use what the firmware offers. That list is in [app-ap
 | 5. Preview | `runtime/player.js` | The app runs on a virtual PlayDeck, in a Web Worker without network or storage |
 | Chat | `web/chat.js` | One chat for each idea: what was said, every version, and what went wrong on the page or on the Playdeck. Claude gets the conversation in a few lines plus the version in use, so a long chat doesn't cost more. A question gets an answer instead of a new version. Everything is kept in this browser |
 | Connect | `web/connect.js` | The person follows the steps the app asks for: a town, a key, a calendar link, a sign-in. A link is tried before it is kept, and "Connected" is only said after a real answer |
+| Library | `web/library.js`, `library/` | Apps to try, by Toasty Gear and by people who chose to share theirs. Nothing is published by itself: the person fills in a form, Toasty Gear approves the app on `/admin`, then it shows. The maker can take it back. An app from someone else never gets a saved town, key or calendar by itself |
 | 6. Install | `runtime/install.js` | Over USB, from Chrome or Edge on a computer |
 
 ## The screen

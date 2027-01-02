@@ -1,0 +1,6 @@
+{
+  "command-center": [], "planet-guard": ["press", 2500, "turn", 1500], "departures": [1500], "focus-plant": ["press", 400000],
+  "record-player": ["k4", 2000], "markets": [1000], "launch-checklist": ["k1", 300, "k2", 300, "k3", 600], "melty": ["k2", 700], "weather": [],
+  "meeting-meter": ["turn", "turn", "turn", "press", 720000], "glow-clock": [], "newsroom": [1500], "egg-timer": ["k2", 90000],
+  "zoom-buttons": [], "insta-desk": [1500], "water-glass": ["k1", 500, "k2", 500, "k1", 900], "next-meeting": [], "stock-ticker": []
+}

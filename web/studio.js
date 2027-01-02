@@ -2,6 +2,7 @@
 // The theme template holds the words and the markup; this file, loaded from the same commit as the rest of the
 // repository, makes it work. Claude is asked by the Toaster API (address in data-api), which counts free tries and credits ("slices" in the API).
 import { connect, usesNet, websites } from './connect.js';
+import { library } from './library.js';
 import { store, view as chatView, history, title, current } from './chat.js';
 const BASE = new URL('..', import.meta.url), root = document.querySelector('.tst'), $ = (id) => root.querySelector('#st-' + id);
 const API = root.dataset.api.replace(/\/$/, ''), ACORN = 'https://cdn.jsdelivr.net/npm/acorn@8.15.0/dist/acorn.js';
@@ -414,22 +415,32 @@ function draw(move) {
   } else {
     if (working === c) extra.push(progress);
     else if (c.own && last?.who === 'you') extra.push(talk.row(c, { who: 'note', text: 'This stopped halfway, maybe because the page was closed.', again: !part || PRINT }));
+    if (c.shared) extra.push(talk.row(c, { who: 'note', text: `Made by ${c.by}, and shared in the library. Send a message to make your own version.`, acts: [[c.reported ? 'Reported. Thank you' : 'Report this app', () => { if (!c.reported) lib.report(c).then(() => { c.reported = true; draw(); }).catch(() => {}); }]] }));
     if (flash) extra.push(talk.row(c, flash));
     if (up) { box.hidden = false; extra.push(wires.box, box); }
   }
   talk.chat(c && !c.talk ? { ...c, talk: [{ who: 'app', name: c.name, text: c.about, code: c.code }] } : c, extra, move); if (!up) { box.hidden = true; root.append(box); } typing?.focus({ preventScroll: true }); talk.list(chats.all, chat, working);
   $('title').textContent = c ? c.name : 'New chat'; $('new').hidden = !c; $('all').hidden = !chats.all.length; log.parentElement.classList.toggle('new', !c); log.parentElement.firstElementChild.hidden = !c && !chats.all.length; $('chats').classList.remove('open'); $('all').setAttribute('aria-expanded', false); $('all').textContent = `Chats${chats.all.length ? ' (' + chats.all.length + ')' : ''}`;
   $('show-app').hidden = part; $('show-part').hidden = !part; $('result').hidden = !now || (!!c && c !== now); $('use').hidden = !!c; $('part-result').hidden = !part || !c || part3d !== c;
-  $('ask').hidden = part && !PRINT;
+  $('ask').hidden = part && !PRINT; lib.refresh();
   $('idea-label').textContent = c ? 'Your message' : part ? 'What should we make?' : 'What should your Playdeck do?';
   $('idea').placeholder = part ? (c ? 'Make it 10 mm taller' : 'A stand for my headphones, 20 cm tall') : c ? 'Ask for a change, or ask why' : 'A tea timer with four kinds of tea, one on each key';
   $('go').textContent = c ? 'Send' : 'Toast it'; $('go').disabled = busy; grow();
 }
+// ---- the library under the Studio ----
+// Only a finished app of the person's own, while it is on the display, can be published.
+const lib = library({
+  root, base: BASE, api: root.dataset.library, busy: () => busy, current: () => chat?.own && chat.code && kind === 'app' && chat === now && working !== chat ? chat : null,
+  makePlayer: (canvas, onEvent) => deck && new PlaydeckPlayer(canvas, { sources: sources.slice(1, 5), onEvent }),
+  onOpen: (a) => { open(a.from || a); root.querySelector('.desk').scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' }); $('title').focus({ preventScroll: true }); },
+  note: (c, text) => { chats.say(c, { who: 'note', text }); if (chat === c) draw(true); }
+});
+$('restart').after(lib.button); $('title').tabIndex = -1;
 // ---- one message: Claude writes, checks and polishes a version, or answers ----
 const QUESTION = /\?\s*$|^\s*(why|how|what|where|when|who|can you explain|does|is|are|waarom|hoe|wat|waar|wanneer|werkt|kan|pourquoi|comment|quoi|où|est-ce|warum|wie|wo|por qué|cómo|qué)\b|\bd(?=\w*n)\w{2,5}['’]?t\s+(work|connect|load|update|sync|respond)|\bnot\s+(work|connect|show|load|updat|sync)ing|werkt niet|doet het niet|marche pas|fonctionne pas|(funktioniert|geht) nicht|no funciona/i;
 function own() {
   if (chat?.own) return chat;
-  const from = chat, c = chats.make({ kind, name: from?.name || '', about: from?.about || '', code: from?.code || '', filled: from?.filled ? { ...from.filled } : undefined });
+  const from = chat, c = chats.make({ kind, name: from?.name || '', about: from?.about || '', code: from?.code || '', filled: from?.filled ? { ...from.filled } : undefined, ...(from?.shared ? { remix: true } : {}) });
   if (from) { chats.say(c, { who: 'app', name: from.name, text: from.about, code: from.code }); c.v = c.talk[0].at; if (now === from) load(c); }
   return (chat = c);
 }
@@ -539,6 +550,6 @@ try {
   starters = EXAMPLES.map(([id, name, about], i) => ({ id, name, about, code: codes[i] }));
   demoApps.replaceChildren(...DEMOS.map((_, i) => { const b = document.createElement('button'); b.type = 'button'; b.append(document.createElement('i'), starters[i].name); b.setAttribute('aria-pressed', false); b.onclick = () => play(i); return b; }));
   if (still) { load(starters[0]); tell('Press play to see five apps.'); } else play(0);
-  draw(true);
+  lib.start(starters); draw(true);
   goes(); requestAnimationFrame(run);
 } catch { log.append(talk.row({}, { who: 'note', bad: true, text: 'The virtual Playdeck didn’t load. Reload the page to try again.' })); }

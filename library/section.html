@@ -1,0 +1,22 @@
+<section class="library" id="st-library" aria-labelledby="st-lib-title" hidden><div class="wrap">
+<h2 id="st-lib-title">Fresh from the toaster.</h2>
+<p class="sub">Apps to get you started. Open one, play with it on the Playdeck above, and ask for a change to make it yours.</p>
+<div class="chips" id="st-lib-kinds" role="group" aria-label="Kind of app"></div>
+<p class="say" id="st-lib-say" role="status" hidden></p>
+<ul class="cards" id="st-lib-list"></ul>
+<div class="foot"><button class="btn line" id="st-lib-more" type="button">Show more apps</button>
+<p class="note" id="st-lib-invite" hidden>Made something you’re proud of? Open your app above and choose “Publish to the library”. We look at every app before it shows here.</p></div>
+<div class="mine" id="st-lib-mine" hidden><h3>Your shared apps</h3><ul id="st-lib-mine-list"></ul></div>
+</div>
+<dialog class="share" id="st-lib-form" aria-labelledby="st-lib-form-title"><form>
+<h2 id="st-lib-form-title">Publish your app</h2>
+<p>Everyone can try it, use it and change it. They see what you fill in here and the app’s code. Your chat and your accounts stay private.</p>
+<label class="field">Name of the app<input name="name" required minlength="2" maxlength="24" autocomplete="off"></label>
+<label class="field">What does it do?<textarea name="about" required minlength="5" maxlength="200" rows="3"></textarea></label>
+<div class="two"><label class="field">Your nickname<input name="by" required minlength="2" maxlength="24" autocomplete="nickname"></label>
+<label class="field">Kind of app<select name="kind" required><option value="">Choose one</option><option value="work">Work</option><option value="live">Live data</option><option value="focus">Time and focus</option><option value="home">Everyday</option><option value="game">Fun</option></select></label></div>
+<label class="sure"><input type="checkbox" name="ok" required><span>I want to share this app, and there’s nothing private in it, like full names, addresses or phone numbers.</span></label>
+<p class="bad" role="alert" hidden></p>
+<div class="acts"><button class="btn">Send for approval</button><button class="btn line" type="button" data-close>Cancel</button></div>
+<p>We look at every app first. You can remove yours at any time, from this browser.</p>
+</form></dialog></section>

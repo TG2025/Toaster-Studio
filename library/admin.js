@@ -1,0 +1,41 @@
+// The screen where Toasty Gear looks at apps before they go in the library: play the app, read what it does, then approve it or not.
+// The app runs in the same locked-down player as on the Studio page. The picture in the library is the screen at the moment of approving.
+const html = (studio, nonce) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Library approvals</title>
+<style nonce="${nonce}">
+:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;background:#f5f5f7;color:#1d1d1f;font:16px/1.5 Inter,system-ui,sans-serif}main{max-width:1000px;margin:0 auto;padding:32px 20px 80px}
+h1{margin:0 0 20px;font-size:34px;letter-spacing:-.03em}[hidden]{display:none!important}button,input,select,textarea{font:inherit;color:inherit}button{min-height:44px;padding:0 20px;border:0;border-radius:99px;background:#e8e8ed;font-weight:500;cursor:pointer}button:disabled{opacity:.5}
+.go{background:#c93509;color:#fff}.tabs{display:flex;gap:8px;margin-bottom:20px}.tabs [aria-pressed=true]{background:#1d1d1f;color:#fff}
+label{display:block;margin-top:12px;font-size:14px;font-weight:500}input,select,textarea{display:block;width:100%;min-height:44px;margin-top:4px;padding:10px 14px;border:1px solid #d2d2d7;border-radius:12px;background:#fff}
+#login{max-width:420px}#login button{margin-top:16px}article{display:grid;grid-template-columns:340px minmax(0,1fr);gap:28px;margin-bottom:20px;padding:24px;border-radius:28px;background:#fff}@media(max-width:760px){article{grid-template-columns:minmax(0,1fr)}}
+canvas{display:block;width:100%;aspect-ratio:4/3;border-radius:14px;background:#000}.deck{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}.deck button{padding:0;border-radius:12px}
+.facts{margin:0;padding:0;list-style:none;font-size:15px;color:#6e6e73}.facts .warn{color:#b3261e;font-weight:500}.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}pre{max-height:320px;overflow:auto;padding:14px;border-radius:12px;background:#f5f5f7;font-size:12px}summary{min-height:44px;line-height:44px;cursor:pointer}
+:focus-visible{outline:2px solid #c93509;outline-offset:2px}</style></head><body><main><h1>Library approvals</h1>
+<form id="login"><label>Admin key<input id="key" type="password" autocomplete="current-password" required></label><button class="go">Open</button></form>
+<p id="say" role="status"></p><div id="app" hidden><div class="tabs"><button id="t-waiting"></button><button id="t-live"></button><button id="t-reported"></button></div><div id="list"></div></div></main>
+<script nonce="${nonce}" src="${studio}/runtime/player.js"></script><script nonce="${nonce}">
+const STUDIO=${JSON.stringify(studio)},$=(i)=>document.getElementById(i),el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k.filter((x)=>x!=null));return e};
+const KINDS=[['work','Work'],['live','Live data'],['focus','Time and focus'],['home','Everyday'],['game','Fun']];let key=sessionStorage.getItem('k')||'',apps=[],tab='waiting',src,players=[];
+const call=async(p,d)=>{const r=await fetch('/admin/apps'+p,{method:d?'POST':'GET',headers:{Authorization:'Bearer '+key,...(d?{'Content-Type':'application/json'}:{})},body:d?JSON.stringify(d):undefined});const j=await r.json();if(!r.ok)throw new Error(j.error);return j};
+const text=async(u)=>{const r=await fetch(u);if(!r.ok)throw new Error(u);return r.text()};
+async function load(){try{apps=(await call('')).apps}catch(e){$('say').textContent=e.message==='key'?'That key isn’t right.':'That didn’t work. Try again.';sessionStorage.removeItem('k');$('login').hidden=false;$('app').hidden=true;return}
+sessionStorage.setItem('k',key);$('login').hidden=true;$('app').hidden=false;$('say').textContent='';src??=await Promise.all(['https://cdn.jsdelivr.net/npm/acorn@8.15.0/dist/acorn.js',...['runtime/fonts.js','runtime/icons.js','runtime/net.js','runtime/runtime.js','workflow/check.js'].map((p)=>STUDIO+'/'+p)].map(text));draw()}
+const inTab=(t)=>apps.filter((a)=>t==='reported'?a.reports>0:a.state===t);
+function draw(){players.forEach((p)=>p.stop());players=[];for(const [t,n] of [['waiting','Waiting'],['live','In the library'],['reported','Reported']]){const b=$('t-'+t);b.textContent=n+' ('+inTab(t).length+')';b.setAttribute('aria-pressed',t===tab);b.onclick=()=>{tab=t;draw()}}
+const l=inTab(tab);$('list').replaceChildren(...(l.length?l.map(one):[el('p',{textContent:tab==='waiting'?'Nothing to approve right now.':'Nothing here.'})]))}
+function one(a){const c=el('canvas',{width:320,height:240}),pressed=new Set(),keys=el('li',{hidden:true,className:'warn'}),state=el('li',{textContent:'Testing every key and the knob…'});
+const p=new PlaydeckPlayer(c,{sources:src.slice(1,5),onEvent:(e)=>{if(e.type==='error'){state.textContent='It stopped: '+e.message;state.className='warn'}if(e.type==='keys'){pressed.add(e.what);keys.hidden=false;keys.textContent='Pressed so far: '+[...pressed].join(', ')}}});players.push(p);p.load(a.code,'',true,'',false);
+PlaydeckPlayer.check(src,a.code).then((r)=>{state.textContent=r.ok?'Passes the automatic test':'Fails the automatic test: '+r.message;state.className=r.ok?'':'warn'});
+const b=(t,f,cls='')=>{const x=el('button',{type:'button',textContent:t,className:cls});x.onclick=f;return x},tap=(n)=>b('Key '+n,()=>{p.key(n,true);setTimeout(()=>p.key(n,false),100)});
+const f=(t,v,max,tag='input')=>{const i=el(tag,{value:v,maxLength:max});return [el('label',{textContent:t},i),i]},[ln,name]=f('Name',a.name,24),[la,about]=f('Description',a.about,200,'textarea'),[lb,by]=f('Made by',a.by,24),kind=el('select',{},...KINDS.map(([v,t])=>el('option',{value:v,textContent:t,selected:v===a.kind})));
+const act=async(d)=>{acts.querySelectorAll('button').forEach((x)=>x.disabled=true);try{await call('/'+a.id,d);await load()}catch{$('say').textContent='That didn’t work. Try again.';acts.querySelectorAll('button').forEach((x)=>x.disabled=false)}};
+const no=b(a.state==='live'?'Take it out':'Don’t add it',()=>{if(no.dataset.sure)return act({do:'no'});no.dataset.sure=1;no.textContent='Are you sure?';setTimeout(()=>{delete no.dataset.sure;no.textContent=a.state==='live'?'Take it out':'Don’t add it'},3000)});
+const acts=el('div',{className:'acts'},b(a.state==='live'?'Save changes':'Approve',()=>act({do:'yes',name:name.value,about:about.value,by:by.value,kind:kind.value,shot:c.toDataURL('image/webp',.85)}),'go'),no,a.reports?b('Reports are fine',()=>act({do:'fine'})):null);
+return el('article',{},el('div',{},c,el('div',{className:'deck'},tap(1),tap(2),b('↺',()=>p.turn(-1)),b('↻',()=>p.turn(1)),tap(3),tap(4),b('Knob',()=>p.press()),b('Restart',()=>p.load(a.code,'',true,'',false))),el('p',{textContent:'The picture in the library is the screen at the moment you approve.'})),
+el('div',{},el('ul',{className:'facts'},state,a.keys?el('li',{className:'warn',textContent:'Presses keys on the computer. Try every key and read which ones.'}):null,keys,a.hosts?el('li',{className:'warn',textContent:'Talks to: '+a.hosts.split(' ').join(', ')}):null,a.replaces?el('li',{textContent:'New version of an app that is in the library'}):null,a.reports?el('li',{className:'warn',textContent:'Reported '+a.reports+' times'}):null,el('li',{textContent:'Sent '+new Date(a.sent).toLocaleString()})),ln,la,lb,el('label',{textContent:'Kind'},kind),acts,el('details',{},el('summary',{textContent:'See the code'}),el('pre',{textContent:a.code}))))}
+$('login').onsubmit=(e)=>{e.preventDefault();key=$('key').value.trim();load()};if(key)load();
+</script></body></html>`;
+export function adminPage(studio) {
+  const nonce = crypto.randomUUID(), cdn = 'https://cdn.jsdelivr.net', from = new URL(studio).origin;
+  return new Response(html(studio, nonce), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}' 'unsafe-eval' blob:; worker-src blob:; style-src 'nonce-${nonce}'; connect-src 'self' ${cdn} ${from}; img-src data: blob:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'` } });
+}

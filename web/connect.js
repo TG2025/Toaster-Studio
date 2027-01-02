@@ -168,7 +168,8 @@ export function connect({ live, reload, repair, changed }) {
         const mine = towns.map((s) => filled()[s.id]?.name), all = mine[0] && mine.every((n) => n === mine[0]); // this page used to fill in the same town everywhere
         towns.forEach((s, i) => { if (all || filled()[s.id] === undefined) { filled()[s.id] = starts[i]; used = true; } });
       }
-      for (const s of setup) if (filled()[s.id] === undefined && known[same(s)] !== undefined) { filled()[s.id] = known[same(s)]; used = true; }
+      // An app from someone else never gets a town, key or calendar by itself: the person fills it in.
+      if (!app.shared && !app.remix) for (const s of setup) if (filled()[s.id] === undefined && known[same(s)] !== undefined) { filled()[s.id] = known[same(s)]; used = true; }
       if (setup.some((s) => s.type === 'account' || s.type === 'link' && reads(s) === 'calendar') && live && !services) fetch(live + '/services').then((r) => r.json()).then((d) => { services = d.services; draw(); }).catch(() => {});
       draw(); if (used || (first && setup.some((s) => filled()[s.id] !== undefined))) save();
     },
