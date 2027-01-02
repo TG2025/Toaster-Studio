@@ -1,0 +1,9 @@
+{
+  "name": "toaster-library",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": { "deploy": "wrangler deploy" },
+  "devDependencies": { "wrangler": "^4.0.0" },
+  "cloudflare": { "bindings": { "ADMIN_KEY": { "description": "Your own password for approving apps. At least 24 characters. Save it in your password manager." } } }
+}

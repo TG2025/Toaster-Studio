@@ -1,0 +1,14 @@
+{
+  // The library server of Studio Toaster. Cloudflare asks for ADMIN_KEY when you install it: that is your password for /admin.
+  "name": "toaster-library",
+  "main": "worker.js",
+  "compatibility_date": "2026-08-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "durable_objects": { "bindings": [{ "name": "LIBRARY", "class_name": "Library" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Library"] }],
+  "vars": {
+    "STUDIO": "https://cdn.jsdelivr.net/gh/TG2025/Toaster-Studio@251baa98ef12d736fac1df0f735fd4478bf05346",
+    "ORIGINS": "https://www.toastygear.com,https://toastygear.com"
+  }
+}
