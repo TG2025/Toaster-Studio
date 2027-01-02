@@ -1,4 +1,4 @@
-// The library of Studio Toaster: a Cloudflare Worker with a D1 database (schema.sql).
+// The library of Studio Toaster: a Cloudflare Worker that keeps its data in one Durable Object with SQLite (schema.js).
 // Nothing is public until Toasty Gear approves it on /admin.
 //
 //   GET  /apps?before=      what is in the library, newest first      GET /apps/:id   the code      GET /apps/:id/shot   the picture
@@ -6,8 +6,9 @@
 //   POST /status /remove    for whoever has the key of that app       POST /report { id }
 //   GET  /admin             the screen for approving                  /admin/apps    its data, with the admin key
 //
-// Settings: DB (D1), ADMIN_KEY (secret, at least 24 characters), STUDIO (address of the repository at one commit), ORIGINS (comma separated).
+// Settings: LIBRARY (the Durable Object), ADMIN_KEY (secret, at least 24 characters; until it is set nobody can approve), STUDIO (address of the repository at one commit), ORIGINS (comma separated).
 import { adminPage } from './admin.js';
+import { SCHEMA } from './schema.js';
 const KINDS = ['work', 'live', 'focus', 'home', 'game'], PAGE = 24, DAY = 86400000, PER_DAY = 5, MAX_CODE = 24 * 1024;
 const enc = new TextEncoder(), hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const hash = async (s) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
@@ -33,7 +34,7 @@ async function json(req) {
 }
 // Who sends something, without keeping who it is: changes every day and can't be turned back into an address.
 const sender = async (req, env) => {
-  const k = await crypto.subtle.importKey('raw', enc.encode(env.ADMIN_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const k = await crypto.subtle.importKey('raw', enc.encode(env.SALT), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return hex(await crypto.subtle.sign('HMAC', k, enc.encode(Math.floor(Date.now() / DAY) + '|' + (req.headers.get('cf-connecting-ip') || '')))).slice(0, 32);
 };
 const owned = async (env, d) => { if (typeof d?.id !== 'string' || typeof d?.key !== 'string') throw new Refuse('bad_request'); return env.DB.prepare('SELECT id, state FROM apps WHERE id = ? AND key_hash = ?').bind(d.id, await hash(d.key)).first(); };
@@ -62,6 +63,7 @@ async function list(url, env) {
   const page = results.slice(0, PAGE); return { apps: page.map(({ live_at, keys, ...a }) => ({ ...a, keys: !!keys })), more: results.length > PAGE ? String(page.at(-1).live_at) : '' };
 }
 async function admin(req, env, path) {
+  if (!env.ADMIN_KEY || env.ADMIN_KEY.length < 24) throw new Refuse('not_ready', 503);
   const given = (req.headers.get('authorization') || '').replace(/^Bearer /, ''); if ((await hash(given)) !== (await hash(env.ADMIN_KEY))) throw new Refuse('key', 401);
   if (req.method === 'GET') return { apps: (await env.DB.prepare("SELECT id, state, name, about, maker AS by, kind, code, uses_keys AS keys, hosts, replaces, sent_at AS sent, (SELECT COUNT(*) FROM reports WHERE app = apps.id) AS reports FROM apps WHERE state IN ('waiting', 'live') ORDER BY state DESC, sent_at DESC LIMIT 200").all()).results };
   const id = path.split('/')[3], d = await json(req), a = await env.DB.prepare('SELECT * FROM apps WHERE id = ?').bind(id).first(); if (!a) throw new Refuse('gone', 404);
@@ -76,14 +78,13 @@ async function admin(req, env, path) {
   return { ok: true };
 }
 
-export default {
+const library = {
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname, origin = req.headers.get('origin'), ok = (env.ORIGINS || '').split(',').includes(origin);
     const head = { 'X-Content-Type-Options': 'nosniff', Vary: 'Origin', ...(ok ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' } : {}) };
     const give = (d, status = 200, more = {}) => new Response(JSON.stringify(d), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...head, ...more } });
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: head });
     try {
-      if (!env.ADMIN_KEY || env.ADMIN_KEY.length < 24) throw new Refuse('not_ready', 503);
       if (req.method === 'GET') {
         if (path === '/apps') return give(await list(url, env), 200, { 'Cache-Control': 'public, max-age=60' });
         if (path === '/admin') return adminPage(env.STUDIO);
@@ -107,3 +108,22 @@ export default {
     } catch (e) { if (e instanceof Refuse) return give(e.body, e.status); console.error(e); return give({ error: 'failed' }, 500); }
   }
 };
+
+// The few calls used above, on the SQLite of the Durable Object.
+class Query {
+  constructor(sql, text, values = []) { Object.assign(this, { sql, text, values }); }
+  bind(...v) { return new Query(this.sql, this.text, v); }
+  rows() { return this.sql.exec(this.text, ...this.values).toArray(); }
+  async first() { return this.rows()[0] || null; }
+  async all() { return { results: this.rows() }; }
+  async run() { this.rows(); }
+}
+export class Library {
+  constructor(ctx, env) {
+    const sql = ctx.storage.sql; for (const q of SCHEMA) sql.exec(q);
+    sql.exec("INSERT OR IGNORE INTO settings (name, value) VALUES ('salt', ?)", crypto.randomUUID() + crypto.randomUUID());
+    this.env = { ...env, SALT: sql.exec("SELECT value FROM settings WHERE name = 'salt'").one().value, DB: { prepare: (t) => new Query(sql, t), batch: async (all) => ctx.storage.transactionSync(() => { all.forEach((q) => q.rows()); }) } };
+  }
+  fetch(req) { return library.fetch(req, this.env); }
+}
+export default { fetch: (req, env) => env.LIBRARY.get(env.LIBRARY.idFromName('library')).fetch(req) };
