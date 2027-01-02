@@ -13,9 +13,9 @@
 <p>Everyone can try it, use it and change it. They see what you fill in here and the app’s code. Your chat and your accounts stay private.</p>
 <label class="field">Name of the app<input name="name" required minlength="2" maxlength="24" autocomplete="off"></label>
 <label class="field">What does it do?<textarea name="about" required minlength="5" maxlength="200" rows="3"></textarea></label>
-<div class="two"><label class="field">Your nickname<input name="by" required minlength="2" maxlength="24" autocomplete="nickname"></label>
-<label class="field">Kind of app<select name="kind" required><option value="">Choose one</option><option value="work">Work</option><option value="live">Live data</option><option value="focus">Time and focus</option><option value="home">Everyday</option><option value="game">Fun</option></select></label></div>
-<label class="sure"><input type="checkbox" name="ok" required><span>I want to share this app, and there’s nothing private in it, like full names, addresses or phone numbers.</span></label>
+<div class="who"><p>Your username<b id="st-lib-by"></b></p><button type="button" class="btn line" id="st-lib-by-new">Another one</button></div>
+<p class="hint">We made this up for you, so your real name never shows.</p>
+<label class="sure"><input type="checkbox" name="ok" required><span>I want to share this app, and there’s nothing private in it, like names, addresses or phone numbers.</span></label>
 <p class="bad" role="alert" hidden></p>
 <div class="acts"><button class="btn">Send for approval</button><button class="btn line" type="button" data-close>Cancel</button></div>
 <p>We look at every app first. You can remove yours at any time, from this browser.</p>

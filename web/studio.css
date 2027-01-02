@@ -326,11 +326,14 @@
 .tst .share .field{display:block;margin-top:16px;font-size:15px;font-weight:500}
 .tst .share .field input,.tst .share .field select,.tst .share .field textarea{display:block;width:100%;min-height:48px;margin-top:6px;padding:11px 16px;border:0;border-radius:14px;background:var(--field);box-shadow:inset 0 0 0 1px #86868b;color:var(--ink);font-size:16px;font-weight:400;line-height:1.45}
 .tst .share .field :focus-visible{box-shadow:inset 0 0 0 2px var(--go);outline:0}
-.tst .share .two{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.tst .share .who{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;padding:14px 14px 14px 16px;border-radius:16px;background:var(--field)}
+.tst .share .who p{margin:0;font-size:14px}.tst .share .who b{display:block;color:var(--ink);font-size:19px;font-weight:600;letter-spacing:-.01em;overflow-wrap:anywhere}
+.tst .share .who .btn{flex:none;min-height:44px;padding:0 16px;font-size:15px}
+.tst .share .hint{margin-top:8px;font-size:14px}
 .tst .share .sure{display:flex;gap:12px;margin-top:18px;padding:16px;border-radius:16px;background:#fdf6f3;font-size:15px}
 .tst .share .sure input{flex:none;width:20px;height:20px;margin-top:2px;accent-color:var(--go)}
 .tst .share .bad{color:#b3261e}
 .tst .share .acts{margin-top:20px}
 .tst .share .btn.line{color:var(--ink);box-shadow:inset 0 0 0 1px #86868b}.tst .share .btn.line:hover{background:var(--field)}
 @media(max-width:900px){.tst .library .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}}
-@media(max-width:560px){.tst .library{padding:64px 0 72px}.tst .library .wrap{padding-inline:14px}.tst .library .cards{gap:10px}.tst .card{gap:12px;padding:8px 8px 12px;border-radius:22px}.tst .card .pic{border-radius:15px;margin-bottom:4px}.tst .card b{font-size:17px}.tst .card .what{-webkit-line-clamp:2;font-size:14px}.tst .card small{font-size:13px}.tst .card .do{gap:6px}.tst .card .do .btn{flex:1 0 100%}.tst .library .chips{margin:24px 0 28px}.tst .share{padding:22px}.tst .share .two{grid-template-columns:1fr}.tst .mine li{flex-wrap:wrap;gap:0 14px;padding:6px 0}}
+@media(max-width:560px){.tst .library{padding:64px 0 72px}.tst .library .wrap{padding-inline:14px}.tst .library .cards{gap:10px}.tst .card{gap:12px;padding:8px 8px 12px;border-radius:22px}.tst .card .pic{border-radius:15px;margin-bottom:4px}.tst .card b{font-size:17px}.tst .card .what{-webkit-line-clamp:2;font-size:14px}.tst .card small{font-size:13px}.tst .card .do{gap:6px}.tst .card .do .btn{flex:1 0 100%}.tst .library .chips{margin:24px 0 28px}.tst .share{padding:22px}.tst .mine li{flex-wrap:wrap;gap:0 14px;padding:6px 0}}

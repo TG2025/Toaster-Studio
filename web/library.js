@@ -3,8 +3,9 @@
 // The server is library/worker.js (address in data-library). Without an address the page shows the apps by Toasty Gear
 // and leaves every button for sharing out.
 //
-// What goes to the server: the name, the description, the maker's nickname, the kind and the code. Never the chat, never what someone connected.
+// What goes to the server: the name, the description, a made-up username, the kind and the code. Never the chat, never what someone connected.
 // Who may take an app back? This browser keeps a random key for each app it sent; the server only has the hash of it.
+import { makeName, isName } from '../library/names.js';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k !== null && k !== undefined && k !== '')); return e; };
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem('studio-' + k)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem('studio-' + k, JSON.stringify(v)); return true; } catch { return false; } };
@@ -19,7 +20,7 @@ const PAGE = matchMedia('(max-width:900px)').matches ? 8 : 9;   // whole rows
 const TROUBLE = {
   personal: (d) => `The code of your app has ${d.what || 'something personal'} in it, and everyone can read the code. Ask for a change first: “Take ${d.what || 'it'} out of the app.”`,
   known: () => 'This app is already in the library. Change it to make it yours, then publish that one.',
-  words: () => 'Please leave links and email addresses out of the name, the description and your nickname.',
+  words: () => 'Please leave links and email addresses out of the name and the description.',
   limit: () => 'You’ve sent a lot of apps today. Please try again tomorrow.',
   big: () => 'This app is too big for the library.'
 };
@@ -85,6 +86,11 @@ export function library({ root, base, api, makePlayer, onOpen, note, current, bu
   // The last time this chat was sent, and whether the version in use is that one.
   const last = (c) => sent.find((s) => s.chat === c.id && !['no', 'gone'].includes(s.state));
   const box = $('form'), form = box.querySelector('form'), f = form.elements, bad = box.querySelector('.bad');
+  // People get a username. They can ask for another one, but not type one, so no real names end up in public.
+  let user = ''; const who = (n) => { user = n; $('by').textContent = n; };
+  $('by-new').onclick = () => who(makeName());
+  // A first guess. Toasty Gear can change it when approving.
+  const guess = (c) => { const t = `${c.name} ${c.about}`; return /\bnet\s*\.\s*(get|send)\b/.test(c.code) ? 'live' : /\b(game|play(er)? against|score|dodge|pet|dance)\b/i.test(t) ? 'game' : /\b(timer|clock|focus|countdown|pomodoro|minutes)\b/i.test(t) ? 'focus' : /\b(work|meeting|task)/i.test(t) || /\bkeys\s*\.\s*send\b/.test(c.code) ? 'work' : 'home'; };
   const fail = (t) => { bad.textContent = t; bad.hidden = !t; };
   let app = null;
   // The last card in the chat, under the upload: the app is done, so this is the moment to ask.
@@ -100,16 +106,16 @@ export function library({ root, base, api, makePlayer, onOpen, note, current, bu
   function ask(c) {
     if (!c) return; app = c; fail(''); const s = last(c);
     if (ours.some((o) => o.code === c.code)) return note(c, 'This one is already in the library. Ask for a change to make it yours, then publish it.');
-    f.name.value = s?.name || c.name.slice(0, 24); f.about.value = s?.about || c.about.slice(0, 200); f.by.value = read('nickname', ''); f.kind.value = s?.kind || ''; f.ok.checked = false;
+    f.name.value = s?.name || c.name.slice(0, 24); f.about.value = s?.about || c.about.slice(0, 200); who(isName(read('username', '')) ? read('username', '') : makeName()); f.ok.checked = false;
     box.showModal(); f.name.focus();
   }
   box.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => box.close(); });
   form.onsubmit = async (e) => {
     e.preventDefault(); const go = form.querySelector('.btn:not(.line)'), c = app, old = last(c); if (go.disabled) return; fail('');
-    const d = { name: f.name.value.trim(), about: f.about.value.trim(), by: f.by.value.trim(), kind: f.kind.value, code: c.code, key: crypto.randomUUID(), ...(old ? { replaces: { id: old.id, key: old.key } } : {}) };
+    const d = { name: f.name.value.trim(), about: f.about.value.trim(), by: user, kind: guess(c), code: c.code, key: crypto.randomUUID(), ...(old ? { replaces: { id: old.id, key: old.key } } : {}) };
     go.disabled = true;
     try {
-      const r = await call('/apps', d); sent = [{ id: r.id, key: d.key, chat: c.id, v: c.v, name: d.name, about: d.about, kind: d.kind, state: 'waiting', old: old ? { id: old.id, key: old.key } : undefined }, ...sent.filter((s) => s !== old)]; write('nickname', d.by);
+      const r = await call('/apps', d); sent = [{ id: r.id, key: d.key, chat: c.id, v: c.v, name: d.name, about: d.about, kind: d.kind, state: 'waiting', old: old ? { id: old.id, key: old.key } : undefined }, ...sent.filter((s) => s !== old)]; write('username', user);
       if (!keep()) note(c, 'This browser is full, so you can’t remove your app from the library yourself later. Write to us and we’ll do it.');
       box.close(); note(c, 'Thanks for sharing. We look at every app first. Once it’s approved, it shows in the library under this page.'); mine(); refresh();
     } catch (x) { fail((TROUBLE[x.code] || (() => 'That didn’t work. Please try again.'))(x.data || {})); } finally { go.disabled = false; }

@@ -9,6 +9,7 @@
 // Settings: LIBRARY (the Durable Object), ADMIN_KEY (secret, at least 24 characters; until it is set nobody can approve), STUDIO (address of the repository at one commit), ORIGINS (comma separated).
 import { adminPage } from './admin.js';
 import { SCHEMA } from './schema.js';
+import { isName } from './names.js';
 const KINDS = ['work', 'live', 'focus', 'home', 'game'], PAGE = 24, DAY = 86400000, PER_DAY = 5, MAX_CODE = 24 * 1024;
 const enc = new TextEncoder(), hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const hash = async (s) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
@@ -41,10 +42,10 @@ const owned = async (env, d) => { if (typeof d?.id !== 'string' || typeof d?.key
 const drop = (env, id) => env.DB.batch([env.DB.prepare('DELETE FROM apps WHERE id = ?').bind(id), env.DB.prepare('DELETE FROM reports WHERE app = ?').bind(id)]);
 
 async function send(req, env) {
-  const d = await json(req), name = line(d.name, 2, 24), about = line(d.about, 5, 200), by = line(d.by, 2, 24), code = d.code;
-  if (!KINDS.includes(d.kind) || typeof code !== 'string' || !/\bapp\s*\(/.test(code) || typeof d.key !== 'string' || !/^[0-9a-f-]{36}$/.test(d.key)) throw new Refuse('bad_request');
+  const d = await json(req), name = line(d.name, 2, 24), about = line(d.about, 5, 200), by = d.by, code = d.code;
+  if (!isName(by) || !KINDS.includes(d.kind) || typeof code !== 'string' || !/\bapp\s*\(/.test(code) || typeof d.key !== 'string' || !/^[0-9a-f-]{36}$/.test(d.key)) throw new Refuse('bad_request');
   if (enc.encode(code).length > MAX_CODE) throw new Refuse('big', 413);
-  words(name, about, by); if (/toasty\s*gear/i.test(by)) throw new Refuse('words');
+  words(name, about);
   const what = personal(code); if (what) throw new Refuse('personal', 400, { what });
   let replaces = ''; if (d.replaces) replaces = (await owned(env, d.replaces))?.id || '';
   const who = await sender(req, env), now = Date.now(), same = await hash(code.replace(/\s+/g, ' ').trim());
@@ -73,7 +74,7 @@ async function admin(req, env, path) {
     if (!KINDS.includes(d.kind) || !/^data:image\/(png|webp);base64,[A-Za-z0-9+/=]+$/.test(d.shot || '') || d.shot.length > 120000) throw new Refuse('bad_request');
     // One moment later than the newest, so the order, and the pages, never have two at the same time.
     const top = (await env.DB.prepare('SELECT MAX(live_at) AS t FROM apps').first()).t || 0;
-    await env.DB.batch([env.DB.prepare("UPDATE apps SET state = 'live', name = ?, about = ?, maker = ?, kind = ?, shot = ?, sender = '', replaces = '', live_at = ? WHERE id = ?").bind(line(d.name, 2, 24), line(d.about, 5, 200), line(d.by, 2, 24), d.kind, d.shot, a.live_at || Math.max(Date.now(), top + 1), id), ...(a.replaces ? [env.DB.prepare('DELETE FROM apps WHERE id = ?').bind(a.replaces), env.DB.prepare('DELETE FROM reports WHERE app = ?').bind(a.replaces)] : [])]);
+    await env.DB.batch([env.DB.prepare("UPDATE apps SET state = 'live', name = ?, about = ?, kind = ?, shot = ?, sender = '', replaces = '', live_at = ? WHERE id = ?").bind(line(d.name, 2, 24), line(d.about, 5, 200), d.kind, d.shot, a.live_at || Math.max(Date.now(), top + 1), id), ...(a.replaces ? [env.DB.prepare('DELETE FROM apps WHERE id = ?').bind(a.replaces), env.DB.prepare('DELETE FROM reports WHERE app = ?').bind(a.replaces)] : [])]);
   } else throw new Refuse('bad_request');
   return { ok: true };
 }
