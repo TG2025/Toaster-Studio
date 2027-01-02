@@ -22,7 +22,8 @@ The price: an app can only use what the firmware offers. That list is in [app-ap
 | 3. Repair | `workflow/generate.js` | Claude gets the message and fixes its own app, at most twice |
 | 4. Polish | `workflow/generate.js` | Claude looks at those four screens as a designer and improves its app with small edits. If that breaks something, the app stays as it was |
 | 5. Preview | `runtime/player.js` | The app runs on a virtual PlayDeck, in a Web Worker without network or storage |
-| Chat | `web/chat.js` | One chat for each idea: what was said, every version, and what went wrong on the page or on the Playdeck. Claude gets the conversation in a few lines plus the version in use, so a long chat doesn't cost more. A question gets an answer instead of a new version. Everything is kept in this browser |
+| Chat | `web/chat.js` | One chat for each idea: what was said, every version, and what went wrong on the page or on the Playdeck. Claude gets the conversation in a few lines plus the version in use, so a long chat doesn't cost more. A question gets an answer instead of a new version. Every chat is kept in this browser, without a limit on how many |
+| Account | `web/cloud.js` | Signed-in customers get their chats in their shop account too, so their apps are on every device. What someone connected (calendar links, keys) is never sent. Two devices at once: nothing that was said gets lost, the last change decides which version is in use |
 | Connect | `web/connect.js` | The person follows the steps the app asks for: a town, a key, a calendar link, a sign-in. A link is tried before it is kept, and "Connected" is only said after a real answer |
 | 6. Install | `runtime/install.js` | Over USB, from Chrome or Edge on a computer |
 

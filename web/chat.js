@@ -1,5 +1,5 @@
 // Studio Toaster as chats: one chat for each idea, with everything that was said, every version that was made, and what went wrong.
-// This file keeps the chats in this browser and draws them; studio.js decides what happens.
+// This file keeps the chats in this browser and draws them; cloud.js keeps them in the account of who is signed in; studio.js decides what happens.
 //
 // A chat is also its app: { id, own, kind: 'app' | 'part', name, about, code, saved, filled, v, at, talk }. talk is a list of
 //   { who: 'you', text }                        the person
@@ -7,10 +7,11 @@
 //   { who: 'app', name, text, code, shot }      a version of the app or add-on. v in the chat is the `at` of the one in use
 //   { who: 'note', text, bad, good, act }       what happened on the page or on the Playdeck
 // each with `at`, the time in milliseconds, which is also its id.
+import { sent } from './cloud.js';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k !== null && k !== undefined && k !== '')); return e; };
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem('studio-' + k)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem('studio-' + k, JSON.stringify(v)); return true; } catch { return false; } };
-const CHATS = 30, VERSIONS = 8, LINES = 80;
+const VERSIONS = 8, LINES = 80;
 export const versions = (c) => (c.talk || []).filter((t) => t.who === 'app');
 export const current = (c) => versions(c).find((t) => t.at === c.v) || versions(c).at(-1);
 export const title = (t, n) => { t = short(t, n); return t.charAt(0).toUpperCase() + t.slice(1); };
@@ -19,12 +20,24 @@ const clock = (at) => { const d = new Date(at), now = new Date(); return d.toDat
 let last = 0;
 const stamp = () => (last = Math.max(Date.now(), last + 1));
 
-export function store() {
-  let all = read('chats', []);
-  // Apps from before there were chats, or made on a page without them.
-  const known = read('chats-from', []), old = read('apps', []).filter((a) => a.code && !known.includes(a.id));
+// An app from before there were chats, or made on a page without them, as a chat.
+function fromApp(a) {
+    const at = +String(a.id).slice(3) || stamp(), asked = a.messages?.find((m) => m.role === 'user')?.content || '', words = asked.replace(/^(My idea|Change this): /, '');
+    return { ...a, messages: undefined, setup: undefined, kind: 'app', at, v: at + 1, talk: [...(!asked ? [] : /^The app works, but its live data/.test(asked) ? [{ who: 'note', text: 'The live data didn’t fit, so the app was repaired.', at }] : [{ who: 'you', text: words, at }]), { who: 'app', name: a.name, text: a.about, code: a.code, at: at + 1 }] };
+}
+
+// inUse: chats that stay whole when the browser is full. changed: something was kept, so the account can get it too.
+export function store({ inUse = () => false, changed = () => {} } = {}) {
+  let all = read('chats', []), me = '';
+  const known = read('chats-from', []), apps = read('apps', []).filter((a) => a.code), has = (a) => all.some((c) => c.id === a.id);
+  // This page once kept 30 chats and let the oldest go. Whoever had that many gets those apps back, one time.
+  const back = !read('chats-back', 0) && all.length >= 30, old = apps.filter((a) => !has(a) && (back || !known.includes(a.id)));
+  const mine = (who) => all.filter((c) => !c.who || !who || c.who === who);
   const chats = {
-    get all() { return all; },
+    full: false,
+    get all() { return mine(me); },
+    set me(who) { me = who; },
+    mine, find: (id) => all.find((c) => c.id === id),
     make: (c) => { const n = { own: true, kind: 'app', name: '', about: '', code: '', saved: '', talk: [], ...c, id: 'my-' + stamp(), at: stamp() }; all = [n, ...all]; return n; },
     say: (c, t) => {
       c.talk ??= []; const before = c.talk.at(-1);
@@ -32,19 +45,36 @@ export function store() {
       c.at = last; if (c.talk.length > LINES) c.talk.splice(1, c.talk.length - LINES);
       if (c.own) { all = [c, ...all.filter((x) => x !== c)]; chats.keep(); } return c.talk.at(-1);
     },
-    remove: (c) => { all = all.filter((x) => x !== c); chats.keep(); },
-    // The browser gives a site about 5 MB. When that is full, the oldest versions that aren't in use go first.
-    keep: () => {
+    // Deleting is for every device, so the account has to hear about it.
+    remove: (c) => { write('chats-gone', [...read('chats-gone', []), [c.who || '', c.id]]); chats.drop(c); chats.keep(); },
+    goneIds: (who) => read('chats-gone', []).filter(([w]) => !w || w === who).map(([, id]) => id),
+    goneDone: (who, id) => write('chats-gone', read('chats-gone', []).filter(([w, x]) => x !== id || (w && w !== who))),
+    drop: (c) => { all = all.filter((x) => x !== c); },
+    add: (c) => { all.push(c); },
+    keep: () => { const ok = chats.store(); changed(); return ok; },
+    // The browser gives a site about 5 MB. When that is full, chats that are safe in the account leave this browser first and come
+    // back when they are opened. Without an account the oldest versions that aren't in use go. A whole app never goes.
+    store: () => {
       const light = (t) => { delete t.code; delete t.shot; }, spare = (c) => versions(c).filter((t) => t.code && t !== current(c));
-      all = all.slice(0, CHATS); all.forEach((c) => spare(c).slice(0, -(VERSIONS - 1)).forEach(light));
-      for (;;) { if (write('chats', all)) return true; const c = [...all].reverse().find((x) => spare(x).length); if (!c) return false; light(spare(c)[0]); }
+      all.sort((a, b) => b.at - a.at); all.forEach((c) => spare(c).slice(0, -(VERSIONS - 1)).forEach(light));
+      for (;;) {
+        if (write('chats', all)) { chats.full = false; return true; }
+        const old = [...all].reverse(), safe = old.filter((c) => !c.far && sent(c) && !inUse(c)).slice(0, 5);
+        if (safe.length) { for (const c of safe) { c.shot = current(c)?.shot; delete c.talk; delete c.code; delete c.saved; c.far = true; } continue; }
+        const c = old.find((x) => spare(x).length); if (!c) { chats.full = true; return false; } light(spare(c)[0]);
+      }
     }
   };
-  for (const a of old.reverse()) {
-    const at = +String(a.id).slice(3) || stamp(), asked = a.messages?.find((m) => m.role === 'user')?.content || '', words = asked.replace(/^(My idea|Change this): /, '');
-    all = [{ ...a, messages: undefined, setup: undefined, kind: 'app', at, v: at + 1, talk: [...(!asked ? [] : /^The app works, but its live data/.test(asked) ? [{ who: 'note', text: 'The live data didn’t fit, so the app was repaired.', at }] : [{ who: 'you', text: words, at }]), { who: 'app', name: a.name, text: a.about, code: a.code, at: at + 1 }] }, ...all];
-  }
-  if (old.length) { all.sort((a, b) => b.at - a.at); if (chats.keep()) write('chats-from', [...known, ...old.map((a) => a.id)]); }
+  // Another tab of this page: take over what it did, so the two don't undo each other.
+  addEventListener('storage', (e) => {
+    if (e.key !== 'studio-chats' || !e.newValue) return; let now, was; try { now = JSON.parse(e.newValue); was = JSON.parse(e.oldValue || '[]'); } catch { return; }
+    for (const c of was) if (!now.some((x) => x.id === c.id)) { const x = chats.find(c.id); if (x && !inUse(x)) chats.drop(x); }
+    for (const c of now) { const x = chats.find(c.id); if (!x) all.push(c); else if (!inUse(x) && !c.far && (c.at > x.at || (c.rev || 0) > (x.rev || 0))) Object.assign(x, c); }
+    all.sort((a, b) => b.at - a.at);
+  });
+  all.push(...old.map(fromApp));
+  if (old.length) { if (chats.store()) write('chats-from', [...new Set([...known, ...old.map((a) => a.id)])]); }
+  write('chats-back', 1);
   return chats;
 }
 
@@ -91,7 +121,7 @@ export function view({ log, list, on }) {
     },
     list(all, now, busy) {
       list.replaceChildren(...all.map((c) => {
-        const open = el('button', { type: 'button', className: 'open' }, picture(current(c)?.shot), el('span', {}, el('b', { textContent: c.name }), el('small', { textContent: busy === c ? 'Working on it…' : c.unread ? 'Ready to see' : clock(c.at) }))), off = el('button', { type: 'button', className: 'off', textContent: '×', title: 'Delete this chat' });
+        const open = el('button', { type: 'button', className: 'open' }, picture(c.far ? c.shot : current(c)?.shot), el('span', {}, el('b', { textContent: c.name }), el('small', { textContent: busy === c ? 'Working on it…' : c.unread ? 'Ready to see' : clock(c.at) }))), off = el('button', { type: 'button', className: 'off', textContent: '×', title: 'Delete this chat' });
         off.setAttribute('aria-label', 'Delete ' + c.name); if (c === now) open.setAttribute('aria-current', 'true'); open.onclick = () => on.open(c); off.disabled = busy === c;
         off.onclick = () => { if (off.dataset.sure) return on.remove(c); off.dataset.sure = 1; off.textContent = 'Delete?'; setTimeout(() => { delete off.dataset.sure; off.textContent = '×'; }, 3000); };
         return el('li', { className: (busy === c ? 'busy' : c.unread ? 'unread' : '') }, open, off);

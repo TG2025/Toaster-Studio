@@ -2,6 +2,7 @@
 // The theme template holds the words and the markup; this file, loaded from the same commit as the rest of the
 // repository, makes it work. Claude is asked by the Toaster API (address in data-api), which counts free tries and credits ("slices" in the API).
 import { connect, usesNet, websites } from './connect.js';
+import { cloud } from './cloud.js';
 import { store, view as chatView, history, title, current } from './chat.js';
 const BASE = new URL('..', import.meta.url), root = document.querySelector('.tst'), $ = (id) => root.querySelector('#st-' + id);
 const API = root.dataset.api.replace(/\/$/, ''), ACORN = 'https://cdn.jsdelivr.net/npm/acorn@8.15.0/dist/acorn.js';
@@ -74,7 +75,23 @@ let busy = false;
 // ---- the virtual Playdeck ----
 // chat: the one on screen, or an example, or null for a new one. now: the app on the display. They differ while the demo plays.
 let deck, sources, now = null, chat = null, kind = 'app', working = null, flash = null;
-const chats = store();
+const inUse = (c) => c === chat || c === now || c === working;
+const chats = store({ inUse, changed: () => account.soon() });
+// Signed in, the chats are kept in the shop account too.
+const account = cloud({ api: API, headers, renew: () => { token = undefined; }, chats, inUse, changed: (list) => {
+  chats.me = account.me; if (!list.length) return foot();
+  if (chat?.own && !chats.find(chat.id)) { halt(); return fresh(); }
+  if (chat && chat === now && chat !== working && $('code').textContent !== chat.code) { halt(); load(chat); }
+  const shown = $('chats').classList.contains('open'); draw(); if (shown) { $('chats').classList.add('open'); $('all').setAttribute('aria-expanded', true); }
+} });
+// Under the list: where the apps are kept.
+function foot() {
+  const p = $('chats').querySelector('.fine'); if (!p) return;
+  const a = document.createElement('a'); a.href = root.dataset.login; a.textContent = 'Sign in';
+  if (account.state === 'saved') p.textContent = 'All your apps are saved in your account.';
+  else if (account.state === 'failed') p.textContent = 'Some changes aren’t in your account yet. This page keeps trying.';
+  else p.replaceChildren(chats.full ? 'This browser is full, so new apps aren’t kept. ' : 'Your apps are only saved in this browser. ', a, ' to keep them on every device.');
+}
 // 3D add-ons are hidden unless the page has data-print="on". Add-ons made before stay in their chats, to look at and download.
 const PRINT = root.dataset.print === 'on';
 const NICE = { playpause: 'Play or pause', next: 'Next', previous: 'Previous', stop: 'Stop', volumeup: 'Volume up', volumedown: 'Volume down', mute: 'Mute' };
@@ -87,13 +104,16 @@ const events = (e) => {
     halt(); if (!chat || chat !== now) return;
     flash = { who: 'note', bad: true, text: 'This app stopped: ' + e.message, acts: busy ? [] : [['Repair it', () => fix('The app stopped, so it gets repaired.', `The app stops with this error: ${e.message}\nFix that and return the complete app.`)]] }; draw(true);
   }
-  if (e.type === 'save' && now && !demo) { now.saved = e.text; if (now.own) chats.keep(); }
+  if (e.type === 'save' && now && !demo) { now.saved = e.text; if (now.own) chats.store(); }
   if (e.type === 'keys') {
     $('pressed').textContent = 'On your computer: ' + (NICE[e.what] || e.what.split('+').map((k) => k[0].toUpperCase() + k.slice(1)).join(' + '));
     clearTimeout(gone); gone = setTimeout(() => { $('pressed').textContent = ''; }, 2500);
   }
 };
-function open(a) {
+async function open(a) {
+  if (a.far) {   // only in the account, because this browser was full
+    try { await account.fetch(a); } catch { flash = { who: 'note', bad: true, text: `${a.name} didn’t load from your account. Check your connection and open it again.` }; if (!chat) fresh(); else draw(true); return; }
+  }
   halt(); flash = null; chat = a; kind = a.kind || 'app'; a.unread = false;
   if (kind === 'part') { if (a.code) showPart(a); } else if (a.code) load(a);
   draw(true);
@@ -205,7 +225,7 @@ function idle(app) {
   upFor = { app, code: app.code }; trail.dataset.up = 'none';
   talks.hidden = !usesNet(app.code); talks.textContent = 'This app gets its data over your Wi-Fi.';
   $('allow').hidden = !usesKeys(app.code); $('allow-ok').checked = false;
-  box.querySelector('[data-up=other] p').textContent = 'Uploading needs a computer with Chrome or Edge. ' + (app.own ? 'Your chats stay in this browser, so make your app there.' : 'Open this page there.');
+  box.querySelector('[data-up=other] p').textContent = 'Uploading needs a computer with Chrome or Edge. ' + (app.own ? (account.state === 'saved' ? 'Sign in there, and this app is in your chats.' : 'Your chats stay in this browser, so make your app there.') : 'Open this page there.');
   upStep(!UP ? 'soon' : 'serial' in navigator ? 'start' : 'other'); ready();
   if (UP && 'serial' in navigator) usbReady ??= script(new URL('runtime/install.js', BASE).href);
 }
@@ -417,7 +437,7 @@ function draw(move) {
     if (flash) extra.push(talk.row(c, flash));
     if (up) { box.hidden = false; extra.push(wires.box, box); }
   }
-  talk.chat(c && !c.talk ? { ...c, talk: [{ who: 'app', name: c.name, text: c.about, code: c.code }] } : c, extra, move); if (!up) { box.hidden = true; root.append(box); } typing?.focus({ preventScroll: true }); talk.list(chats.all, chat, working);
+  talk.chat(c && !c.talk ? { ...c, talk: [{ who: 'app', name: c.name, text: c.about, code: c.code }] } : c, extra, move); if (!up) { box.hidden = true; root.append(box); } typing?.focus({ preventScroll: true }); talk.list(chats.all, chat, working); foot();
   $('title').textContent = c ? c.name : 'New chat'; $('new').hidden = !c; $('all').hidden = !chats.all.length; log.parentElement.classList.toggle('new', !c); log.parentElement.firstElementChild.hidden = !c && !chats.all.length; $('chats').classList.remove('open'); $('all').setAttribute('aria-expanded', false); $('all').textContent = `Chats${chats.all.length ? ' (' + chats.all.length + ')' : ''}`;
   $('show-app').hidden = part; $('show-part').hidden = !part; $('result').hidden = !now || (!!c && c !== now); $('use').hidden = !!c; $('part-result').hidden = !part || !c || part3d !== c;
   $('ask').hidden = part && !PRINT;
@@ -530,6 +550,7 @@ $('stl').onclick = () => {
 if (PRINT && location.hash === '#part') kind = 'part';
 draw(true); grow();
 
+account.sync(true);
 headers({}).then((h) => fetch(API + '/quota', { headers: h })).then((r) => r.json()).then(quota).catch(() => { /* a nicety */ });
 try {
   const at = (p) => new URL(p, BASE).href;
