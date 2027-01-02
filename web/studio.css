@@ -319,8 +319,6 @@
 .tst .mine li{display:flex;align-items:center;gap:14px;min-height:56px;border-top:1px solid var(--line)}
 .tst .mine b{flex:1;font-weight:500;overflow-wrap:anywhere}.tst .mine span{font-size:14px;color:var(--soft)}
 .tst .mine button{min-height:44px;padding:0;border:0;background:none;color:var(--go);font-size:15px;font-weight:500}
-.tst .quick #st-publish:not(:disabled){color:var(--warm);font-weight:500}
-.tst .quick button:disabled{color:#a1a1a6;cursor:default}
 .tst .share{width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px);margin:auto;padding:28px;border:0;border-radius:28px;background:#fff;color:var(--ink);overflow:auto;overscroll-behavior:contain}
 .tst .share::backdrop{background:rgb(0 0 0/.72)}
 .tst .share h2{font-size:30px;text-align:start}

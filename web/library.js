@@ -87,11 +87,15 @@ export function library({ root, base, api, makePlayer, onOpen, note, current, bu
   const box = $('form'), form = box.querySelector('form'), f = form.elements, bad = box.querySelector('.bad');
   const fail = (t) => { bad.textContent = t; bad.hidden = !t; };
   let app = null;
-  const button = el('button', { type: 'button', id: 'st-publish' });
+  // The last card in the chat, under the upload: the app is done, so this is the moment to ask.
+  const button = el('button', { type: 'button', id: 'st-publish', className: 'btn line' }), head = el('h3'), text = el('p'), shareCard = el('section', { className: 'up share-it', id: 'st-share' }, head, text, el('div', { className: 'acts' }, button));
   button.onclick = () => ask(current());
   function refresh() {
-    const c = current(); button.hidden = !api || !c; if (button.hidden) return;
-    const s = last(c); button.textContent = !s ? 'Publish to the library' : s.v === c.v ? (s.state === 'live' ? 'In the library' : 'Waiting for approval') : 'Publish the new version'; button.disabled = !!s && s.v === c.v;
+    const c = current(); shareCard.hidden = !api || !c; if (shareCard.hidden) return;
+    const s = last(c), same = !!s && s.v === c.v, live = s?.state === 'live';
+    head.textContent = !same ? 'Share it with everyone' : live ? 'It’s in the library' : 'Waiting for approval';
+    text.textContent = !s ? 'Put your app in the library, so others can use it too. Your chat stays private.' : !same ? 'You made a new version. Publish it to replace the one you shared.' : live ? 'Everyone can try it now. You can remove it under “Your shared apps”, below the library.' : 'We look at every app first. You’ll see it in the library once it’s approved.';
+    button.hidden = same; button.textContent = s ? 'Publish the new version' : 'Publish your app';
   }
   function ask(c) {
     if (!c) return; app = c; fail(''); const s = last(c);
@@ -133,7 +137,7 @@ export function library({ root, base, api, makePlayer, onOpen, note, current, bu
 
   $('invite').hidden = !api;
   return {
-    button, refresh, report, ask, on: !!api,
+    card: shareCard, refresh, report, ask, on: !!api,
     start(starters) {
       ours = Object.entries(OURS).map(([id, k]) => { const s = starters.find((x) => x.id === id); return s && { ...s, kind: k, by: 'Toasty Gear', keys: /\bkeys\s*\.\s*(send|media)\b/.test(s.code), shot: new URL(`examples/shots/${id}.png`, base).href, from: s }; }).filter(Boolean);
       section.hidden = false; draw(); mine(); if (api) { fetchMore().then(draw).catch(() => { /* our own apps are there */ }); states().catch(() => { /* next visit */ }); }

@@ -417,12 +417,12 @@ function draw(move) {
     else if (c.own && last?.who === 'you') extra.push(talk.row(c, { who: 'note', text: 'This stopped halfway, maybe because the page was closed.', again: !part || PRINT }));
     if (c.shared) extra.push(talk.row(c, { who: 'note', text: `Made by ${c.by}, and shared in the library. Send a message to make your own version.`, acts: [[c.reported ? 'Reported. Thank you' : 'Report this app', () => { if (!c.reported) lib.report(c).then(() => { c.reported = true; draw(); }).catch(() => {}); }]] }));
     if (flash) extra.push(talk.row(c, flash));
-    if (up) { box.hidden = false; extra.push(wires.box, box); }
+    if (up) { box.hidden = false; extra.push(wires.box, box); lib.refresh(); if (!lib.card.hidden) extra.push(lib.card); }
   }
   talk.chat(c && !c.talk ? { ...c, talk: [{ who: 'app', name: c.name, text: c.about, code: c.code }] } : c, extra, move); if (!up) { box.hidden = true; root.append(box); } typing?.focus({ preventScroll: true }); talk.list(chats.all, chat, working);
   $('title').textContent = c ? c.name : 'New chat'; $('new').hidden = !c; $('all').hidden = !chats.all.length; log.parentElement.classList.toggle('new', !c); log.parentElement.firstElementChild.hidden = !c && !chats.all.length; $('chats').classList.remove('open'); $('all').setAttribute('aria-expanded', false); $('all').textContent = `Chats${chats.all.length ? ' (' + chats.all.length + ')' : ''}`;
   $('show-app').hidden = part; $('show-part').hidden = !part; $('result').hidden = !now || (!!c && c !== now); $('use').hidden = !!c; $('part-result').hidden = !part || !c || part3d !== c;
-  $('ask').hidden = part && !PRINT; lib.refresh();
+  $('ask').hidden = part && !PRINT;
   $('idea-label').textContent = c ? 'Your message' : part ? 'What should we make?' : 'What should your Playdeck do?';
   $('idea').placeholder = part ? (c ? 'Make it 10 mm taller' : 'A stand for my headphones, 20 cm tall') : c ? 'Ask for a change, or ask why' : 'A tea timer with four kinds of tea, one on each key';
   $('go').textContent = c ? 'Send' : 'Toast it'; $('go').disabled = busy; grow();
@@ -441,7 +441,7 @@ const lib = library({
   },
   note: (c, text) => { chats.say(c, { who: 'note', text }); if (chat === c) draw(true); }
 });
-$('restart').after(lib.button); $('title').tabIndex = -1;
+$('title').tabIndex = -1;
 // ---- one message: Claude writes, checks and polishes a version, or answers ----
 const QUESTION = /\?\s*$|^\s*(why|how|what|where|when|who|can you explain|does|is|are|waarom|hoe|wat|waar|wanneer|werkt|kan|pourquoi|comment|quoi|où|est-ce|warum|wie|wo|por qué|cómo|qué)\b|\bd(?=\w*n)\w{2,5}['’]?t\s+(work|connect|load|update|sync|respond)|\bnot\s+(work|connect|show|load|updat|sync)ing|werkt niet|doet het niet|marche pas|fonctionne pas|(funktioniert|geht) nicht|no funciona/i;
 function own() {
