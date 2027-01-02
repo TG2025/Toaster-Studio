@@ -432,7 +432,13 @@ function draw(move) {
 const lib = library({
   root, base: BASE, api: root.dataset.library, busy: () => busy, current: () => chat?.own && chat.code && kind === 'app' && chat === now && working !== chat ? chat : null,
   makePlayer: (canvas, onEvent) => deck && new PlaydeckPlayer(canvas, { sources: sources.slice(1, 5), onEvent }),
-  onOpen: (a) => { open(a.from || a); root.querySelector('.desk').scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' }); $('title').focus({ preventScroll: true }); },
+  onOpen: (a, upload) => {
+    a = a.from || a; open(a);
+    if (!upload) { root.querySelector('.desk').scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' }); return $('title').focus({ preventScroll: true }); }
+    // An app that needs a town or an account shows those steps a moment later, above the upload: then keep them in sight.
+    const show = () => { if (chat !== a) return; if (wires.missing().length) wires.show(); else reveal(); };
+    show(); box.focus({ preventScroll: true }); setTimeout(show, 700);
+  },
   note: (c, text) => { chats.say(c, { who: 'note', text }); if (chat === c) draw(true); }
 });
 $('restart').after(lib.button); $('title').tabIndex = -1;

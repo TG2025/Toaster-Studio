@@ -25,7 +25,7 @@ const TROUBLE = {
 };
 const STATE = { waiting: 'We’re looking at it', live: 'In the library', no: 'Not added', gone: 'Removed' };
 
-// base: where the repository is. makePlayer(canvas): a virtual Playdeck. onOpen(app): show it in the Studio. note(chat, text): a line in its chat. busy(): the Studio is working.
+// base: where the repository is. makePlayer(canvas): a virtual Playdeck. onOpen(app, upload): show it in the Studio, at the upload step if upload is true. note(chat, text): a line in its chat. busy(): the Studio is working.
 export function library({ root, base, api, makePlayer, onOpen, note, current, busy }) {
   api = (api || '').replace(/\/$/, '');
   const $ = (id) => root.querySelector('#st-lib-' + id), section = root.querySelector('#st-library'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -50,15 +50,19 @@ export function library({ root, base, api, makePlayer, onOpen, note, current, bu
   }
   const codeOf = async (app) => (app.code ??= (await call('/apps/' + app.id.slice(4))).code);
   function card(app) {
-    const img = el('img', { src: app.shot, alt: '', width: 320, height: 240, loading: 'lazy', decoding: 'async' }), b = el('button', { type: 'button', className: 'card' },
+    const img = el('img', { src: app.shot, alt: '', width: 320, height: 240, loading: 'lazy', decoding: 'async' }), b = el('button', { type: 'button', className: 'open' },
       el('span', { className: 'pic' }, img), el('b', { textContent: app.name }), el('span', { className: 'what', textContent: app.about }), el('small', { textContent: 'By ' + app.by + (app.keys ? ' · Presses keys on your computer' : '') }));
     plays(b, app);
-    b.onclick = async () => {
+    const go = async (upload) => {
       if (busy()) return say('Your app is still being made. Wait for it to finish, then open this one.');
       say(''); try { await codeOf(app); } catch { return say('This app didn’t open. Please try again.'); }
-      quiet(); onOpen(app);
+      quiet(); onOpen(app, upload);
     };
-    return el('li', {}, b);
+    b.onclick = () => go(false);
+    // Upload opens the app in the Studio too: that is where someone picks their Playdeck, allows keys, or fills in what the app needs.
+    const up = el('button', { type: 'button', className: 'btn up-go', textContent: 'Upload' }), tryIt = el('button', { type: 'button', className: 'btn line', textContent: 'Try it' });
+    up.setAttribute('aria-label', 'Upload ' + app.name + ' to your Playdeck'); tryIt.setAttribute('aria-label', 'Try ' + app.name); up.onclick = () => go(true); tryIt.onclick = () => go(false);
+    return el('li', { className: 'card' }, b, el('div', { className: 'do' }, up, tryIt));
   }
   const say = (t) => { const p = $('say'); p.textContent = t; p.hidden = !t; };
   const all = () => { const list = [...shared, ...ours]; return kind ? list.filter((a) => a.kind === kind) : list; };
@@ -69,7 +73,7 @@ export function library({ root, base, api, makePlayer, onOpen, note, current, bu
   }
   $('more').onclick = async () => {
     const n = room; room += PAGE; if (more && all().length < room) await fetchMore().catch(() => {});
-    draw(); $('list').children[n]?.firstElementChild.focus({ preventScroll: true });
+    draw(); $('list').children[n]?.querySelector('.open').focus({ preventScroll: true });
   };
   async function fetchMore() {
     const d = await call('/apps' + (more ? '?before=' + more : '')); more = d.more || '';
